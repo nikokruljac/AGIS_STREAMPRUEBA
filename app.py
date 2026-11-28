@@ -5,7 +5,7 @@ from datetime import datetime
 
 from modules.readers import read_csv, read_geojson, read_raster
 from modules.validation import (
-    validate_csv, validate_geojson_ids, validate_raster_contract, summary
+    validate_csv, validate_geojson_ids, validate_raster_contract, validate_execution, summary
 )
 from modules.pdf_generator import build_pdf
 
@@ -58,7 +58,7 @@ st.markdown(
 with st.sidebar:
     st.markdown("### Archivos")
     csv_file = st.file_uploader("CSV AGIS", type=["csv"])
-    geo_file = st.file_uploader("GeoJSON de lotes y focos AGIS", type=["geojson", "json"])
+    geo_file = st.file_uploader("GeoJSON comercial de lotes AGIS", type=["geojson", "json"])
     tif_file = st.file_uploader("TIFF ilustrativo de referencia espacial (1 a 3 bandas)", type=["tif", "tiff"])
 
 if not all([csv_file, geo_file, tif_file]):
@@ -82,6 +82,18 @@ try:
         if consistency_errors or raster_errors:
             for error in consistency_errors + raster_errors:
                 st.error(error)
+            st.stop()
+
+        execution_errors, execution_warnings = validate_execution(df, gdf, {
+            "CSV": csv_file.name, "GeoJSON": geo_file.name, "TIFF": tif_file.name
+        })
+        for error in execution_errors:
+            st.error(error)
+        if execution_errors:
+            st.stop()
+        for warning in execution_warnings:
+            st.warning(warning)
+        if execution_warnings and not st.checkbox("Confirmo que los archivos corresponden al mismo cliente y ejecución"):
             st.stop()
 
         gdf_raster_crs = gdf.to_crs(raster["crs"])
@@ -119,7 +131,8 @@ try:
     preview_cols = [
         c for c in [
             "id_unico", "lote", "cultivo", "prioridad",
-            "ndre", "ndmi", "convergencia",
+            "ndre", "ndmi", "convergencia", "fundamento_prioridad",
+            "estado_analisis_espacial", "nota_espacial",
             "sar_VV_actual_dB", "sar_delta_VV_dB",
             "sar_VH_actual_dB", "sar_delta_VH_dB",
             "sar_VH_minus_VV_actual_dB", "sar_delta_VH_minus_VV_dB"
@@ -142,7 +155,7 @@ try:
                 else "CLIENTE"
             )
 
-            fecha_reporte = datetime.now().strftime("%Y-%m-%d")
+            fecha_reporte = str(df["periodo_fin"].iloc[0])[:10]
             nombre_pdf = (
                 f"AGIS_INFORME_MONITOREO_"
                 f"{cliente_para_archivo(cliente)}_"
