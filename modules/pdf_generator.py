@@ -1,10 +1,13 @@
-# AGIS PDF GENERATOR — ADAPTATIVO SAR TRIVARIADO V5\n# Basado en V2. Ajustes acotados: lectura direccional de VV y orden natural estable.\n\nMIXED_GREEN = "#6F927D"
+# AGIS PDF GENERATOR — ADAPTATIVO SAR TRIVARIADO V5\n# Basado en V2. Ajustes acotados: lectura direccional de VV y orden natural estable.
+
+MIXED_GREEN = "#6F927D"
 
 from io import BytesIO
 from pathlib import Path
 from datetime import date
 import os
 import re
+from xml.sax.saxutils import escape
 
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -409,7 +412,8 @@ def _num(value):
     try:
         if value is None or pd.isna(value) or str(value).strip() == "":
             return None
-        return float(str(value).strip().replace(",", "."))
+        number = float(str(value).strip().replace(",", "."))
+        return number if __import__("math").isfinite(number) else None
     except (TypeError, ValueError):
         return None
 
@@ -422,96 +426,6 @@ def _sar_direction(delta):
     if delta < 0:
         return "disminuyó", "#C43D3D", "↓"
     return "se mantuvo", "#777777", "→"
-
-
-def _sar_change_interpretation(radar):
-    """Interpreta conjuntamente VV, VH y VH−VV sin asignar una causa única."""
-    vv = radar.get("delta_vv_num")
-    vh = radar.get("delta_vh_num")
-    ratio = radar.get("delta_ratio_num")
-
-    if vv is None and vh is None:
-        return (
-            "No hay una comparación válida de VV y VH con la observación anterior. "
-            "Por ahora no es posible describir una tendencia del comportamiento radar."
-        )
-
-    if vv is not None and vh is not None:
-        if vv > 0 and vh > 0:
-            base = (
-                "La respuesta radar aumentó en VV y VH. El cambio conjunto puede estar "
-                "relacionado con variaciones en la humedad de la superficie o con cambios "
-                "en la cobertura y estructura de la vegetación."
-            )
-        elif vv < 0 and vh < 0:
-            base = (
-                "La respuesta radar disminuyó en VV y VH. El cambio conjunto puede estar "
-                "relacionado con variaciones en las condiciones de la superficie o con "
-                "cambios en la cobertura y estructura de la vegetación."
-            )
-        elif vv == 0 and vh == 0:
-            base = (
-                "VV y VH se mantienen sin variaciones apreciables respecto de la "
-                "observación anterior. La respuesta radar resulta estable en esta comparación."
-            )
-        else:
-            base = (
-                "VV y VH evolucionaron en direcciones diferentes. Esto muestra que la "
-                "respuesta radar cambió de manera no uniforme y puede estar reflejando "
-                "una modificación en la interacción de la señal con la superficie y la vegetación."
-            )
-    elif vv is not None:
-        base = (
-            f"La respuesta VV {('aumentó' if vv > 0 else 'disminuyó' if vv < 0 else 'se mantuvo')} "
-            "respecto de la observación anterior. Sin una variación VH válida, la lectura "
-            "del comportamiento conjunto queda incompleta."
-        )
-    else:
-        base = (
-            f"La respuesta VH {('aumentó' if vh > 0 else 'disminuyó' if vh < 0 else 'se mantuvo')} "
-            "respecto de la observación anterior. Sin una variación VV válida, la lectura "
-            "del comportamiento conjunto queda incompleta."
-        )
-
-    if ratio is not None:
-        if ratio > 0:
-            base += " La diferencia entre VH y VV también aumentó, por lo que cambió la relación entre ambas respuestas."
-        elif ratio < 0:
-            base += " La diferencia entre VH y VV disminuyó, por lo que cambió la relación entre ambas respuestas."
-        else:
-            base += " La diferencia entre VH y VV se mantuvo estable."
-
-    base += (
-        " Estas variaciones pueden responder a humedad, rugosidad del suelo y "
-        "características de la cobertura vegetal; los datos por sí solos no permiten "
-        "determinar cuál de esos factores produjo el cambio."
-    )
-    return base
-
-
-def _sar_followup_text(radar):
-    vv = radar.get("delta_vv_num")
-    vh = radar.get("delta_vh_num")
-    if vv is None or vh is None:
-        return (
-            "Revisar la próxima adquisición Sentinel-1 y completar la comparación "
-            "cuando estén disponibles ambas polarizaciones."
-        )
-    if (vv > 0 and vh > 0) or (vv < 0 and vh < 0):
-        return (
-            "Comparar la próxima adquisición con la misma geometría y órbita. "
-            "Si el cambio se mantiene, contrastarlo con lluvias recientes, estado "
-            "del cultivo y antecedentes de manejo."
-        )
-    if vv == 0 and vh == 0:
-        return (
-            "Mantener el seguimiento en la próxima adquisición para comprobar "
-            "si la estabilidad de la respuesta radar continúa."
-        )
-    return (
-        "Revisar la próxima adquisición con la misma geometría y órbita y contrastar "
-        "el comportamiento con el estado del cultivo y las labores recientes."
-    )
 
 
 def _state_signal(row, signal_field, value_field):
@@ -570,126 +484,46 @@ def _sar_pattern_label(row):
     return "Cambios en direcciones diferentes"
 
 
+def _field(row, name, fallback=""):
+    v = row.get(name)
+    return fallback if v is None or pd.isna(v) or not str(v).strip() else str(v).strip()
+
+
+def _consistency(row):
+    if not all(_is_true(row.get(k, False)) for k in ("ndmi_utilizable", "ndre_utilizable")):
+        return "No evaluable", "Evidencia óptica insuficiente para comparar ambas señales."
+    if _field(row, "referencia_temporal_estado") != "REFERENCIA_TEMPORAL_DISPONIBLE" or any(_num(row.get("anomalia_tendencia_" + k)) is None for k in ("NDMI", "NDRE")):
+        return "No evaluable", "Referencia relativa insuficiente o no informada."
+    raw = _field(row, "convergencia").lower()
+    if raw in ("true", "1", "sí", "si", "yes"):
+        return "Convergencia relativa", "Coincidencia de las señales de prioridad informadas por AGIS."
+    if raw in ("false", "0", "no"):
+        return "Sin convergencia confirmada", "No coinciden las señales de prioridad de ambos índices."
+    return "No evaluable", "Relación no informada por AGIS."
+
+
 def _interpretation_sections(row, radar_only=False):
-    """
-    Organiza en una lectura comprensible los campos ya calculados por AGIS.
-    No genera diagnósticos, no recalcula indicadores ni modifica prioridades.
-    """
-    def value(field, fallback=""):
-        if field not in row.index or pd.isna(row[field]):
-            return fallback
-        return str(row[field]).strip()
-
-    if radar_only:
-        radar = _sar_metrics(row)
-        radar_line = (
-            f"VV: {radar['vv_actual']} dB (anterior {radar['vv_anterior']}) · "
-            f"VH: {radar['vh_actual']} dB (anterior {radar['vh_anterior']}) · "
-            f"VH−VV: {radar['ratio_actual']} dB (anterior {radar['ratio_anterior']})."
-        )
-        if radar["comparison"] not in ("—", ""):
-            radar_line += f" Comparación: {radar['comparison']}."
-        return [
-            ("Evidencia disponible", "Sin observaciones ópticas válidas suficientes en este período. El seguimiento se realiza con Sentinel-1."),
-            ("Lectura del radar", radar_line),
-            ("Qué podría estar pasando", _sar_change_interpretation(radar)),
-            ("Qué conviene revisar", _sar_followup_text(radar)),
-        ]
-
-    ndmi = value("senal_relativa_NDMI", "NO_INFORMADA").upper()
-    ndre = value("senal_relativa_NDRE", "NO_INFORMADA").upper()
-    conv = value("convergencia", "").lower()
-    ndmi_label = _state_signal(row, "senal_relativa_NDMI", "ndmi")
-    ndre_label = _state_signal(row, "senal_relativa_NDRE", "ndre")
-
-    has_inconclusive = (
-        "NO CONCLUYENTE" in ndmi_label.upper()
-        or "NO CONCLUYENTE" in ndre_label.upper()
-        or "NO_INFORMADA" in ndmi
-        or "NO_INFORMADA" in ndre
-    )
-
-    if conv in ("true", "1", "sí", "si", "yes"):
-        relation = (
-            f"Hay convergencia relativa: NDMI ({ndmi_label.lower()}) y NDRE "
-            f"({ndre_label.lower()}) presentan valores relativamente bajos frente "
-            "al conjunto comparable. Esto no demuestra un cambio temporal, "
-            "deterioro ni una causa agronómica."
-        )
-    elif conv in ("false", "0", "no") and has_inconclusive:
-        relation = (
-            f"La convergencia no está confirmada: la evidencia disponible para NDMI "
-            f"({ndmi_label.lower()}) y NDRE ({ndre_label.lower()}) no permite establecer "
-            "una respuesta coincidente entre ambos indicadores."
-        )
-    elif conv in ("false", "0", "no"):
-        relation = (
-            f"Las señales presentan respuestas relativas diferentes: NDMI ({ndmi_label.lower()}) "
-            f"y NDRE ({ndre_label.lower()}). La divergencia debe interpretarse en su contexto, "
-            "sin asumir por sí sola una causa agronómica."
-        )
+    radar = _sar_metrics(row)
+    evidence = []
+    if not radar_only:
+        evidence.append("NDMI: " + _state_signal(row, "senal_relativa_NDMI", "ndmi") + "; NDRE: " + _state_signal(row, "senal_relativa_NDRE", "ndre") + ".")
+    if _is_true(row.get("SAR_disponible", False)):
+        for label, current, previous, delta in (("VV", "vv_actual", "vv_anterior", "delta"), ("VH", "vh_actual", "vh_anterior", "delta_vh"), ("VH−VV", "ratio_actual", "ratio_anterior", "delta_ratio")):
+            if radar[current] != "—":
+                line = f"{label}: {radar[current]} dB"
+                if radar[delta] != "—":
+                    line += f" (anterior {radar[previous]}; diferencia {radar[delta]} dB)"
+                evidence.append(line + ".")
+        evidence.append(radar["comparison"] + ".")
     else:
-        relation = (
-            f"La relación entre indicadores no puede establecerse con la información disponible "
-            f"(NDMI: {ndmi_label.lower()}; NDRE: {ndre_label.lower()})."
-        )
-
-    sar = _sar_metrics(row)
-    sar_available = _is_true(value("SAR_disponible", "false"))
-    if not sar_available:
-        radar_text = "No hay evidencia SAR disponible para complementar esta lectura."
-    elif sar["delta"] != "—":
-        radar_text = (
-            f"VV actual: {sar['vv_actual']} dB; anterior: {sar['vv_anterior']} dB; "
-            f"variación informada: {sar['delta']} dB."
-        )
-        if sar["comparison"] not in ("—", ""):
-            radar_text += f" {sar['comparison']}."
-        radar_text += " El radar se presenta como evidencia complementaria; no se fuerza una equivalencia con NDMI o NDRE."
-    else:
-        radar_text = "Hay disponibilidad SAR, pero el CSV no aporta una variación VV interpretable para esta ficha."
-
-    fenologia = value("fenologia_etapa", "")
-    dias = value("dias_desde_siembra", "")
-    phenology_text = f"Etapa fenológica: {fenologia}." if fenologia else ""
-    if dias:
-        phenology_text += f" Días desde siembra: {dias}."
-    observation = value("hallazgo_agis", "AGIS no informó un hallazgo textual.")
-    # El CSV puede incluir dentro del hallazgo una oración sobre SAR.
-    # Se separa para que esa evidencia aparezca una sola vez en su bloque propio.
-    observation = re.sub(
-        r"\s*La señal radar .*?(?=\s*Última observación S1 válida:|$)",
-        "",
-        observation,
-        flags=re.IGNORECASE,
-    ).strip()
-
-    alternatives = value("hipotesis_alternativas", "")
-    limits = value("limitaciones", "")
-    scope = " ".join(part for part in (alternatives, limits) if part)
-    if not scope:
-        scope = "La señal satelital no determina por sí sola una causa agronómica."
-
-    # Guardarraíl semántico: una convergencia relativa no describe una
-    # tendencia temporal ni demuestra un cambio simultáneo en el cultivo.
-    interpretation_type = value("tipo_interpretacion", "").upper()
-    followup_meaning = value("hipotesis_agis", "—")
-    if interpretation_type == "CONVERGENCIA_NDMI_NDRE":
-        crop_name = value("cultivo", "cultivo").lower()
-        followup_meaning = (
-            "La coincidencia de valores relativamente bajos en NDMI y NDRE "
-            f"frente al conjunto comparable justifica revisar conjuntamente el "
-            f"contexto hídrico y el estado de la vegetación de {crop_name}. "
-            "No demuestra un cambio temporal, deterioro ni una causa agronómica."
-        )
-
+        evidence.append("SAR no disponible.")
+    scope = " ".join(dict.fromkeys(filter(None, [_field(row, "hipotesis_alternativas"), _field(row, "limitaciones"), _field(row, "nota_espacial", "Sin resultado espacial comercial informado.")])))
     return [
-        ("Qué observamos", observation),
-        ("Cómo se relacionan las evidencias", relation),
-        ("Qué aporta el radar", radar_text),
-        ("Qué significa para el seguimiento", followup_meaning),
-        ("Qué conviene verificar", value("que_revisar", "—")),
-        ("Alcance de la interpretación", scope),
+        ("Por qué esta prioridad", _field(row, "fundamento_prioridad", "Fundamento no informado.")),
+        ("Evidencias disponibles", " ".join(evidence)),
+        ("Interpretación AGIS", _field(row, "hipotesis_agis", "Sin interpretación informada.")),
+        ("Qué conviene verificar", _field(row, "que_revisar", "Sin verificación informada.")),
+        ("Alcance", scope),
     ]
 
 
@@ -711,7 +545,7 @@ def _interpretation_table(row, body, small, radar_only=False):
                 )
             ),
             Paragraph(
-                text or "—",
+                escape(text or "—"),
                 ParagraphStyle(
                     f"InterpretationBody{label}",
                     parent=small,
@@ -827,7 +661,7 @@ def _priority_comparison_cell(row, index_name, body):
         else ""
     )
 
-    index_label = "NDRE · Clorofila" if index_name.lower() == "ndre" else "NDMI · Agua vegetal"
+    index_label = suffix
     current_txt = _fmt2(current)
 
     lines = [
@@ -915,8 +749,8 @@ def _state_table(df, body, small, follow_df=None):
         Paragraph("ESTABLECIMIENTO", header_style),
         Paragraph("LOTE", header_style),
         Paragraph("MODALIDAD", header_style),
-        Paragraph("AGUA VEGETAL<br/>NDMI · ACTUAL / REF. / DIF.", header_style),
-        Paragraph("CLOROFILA<br/>NDRE · ACTUAL / REF. / DIF.", header_style),
+        Paragraph("NDMI · ACTUAL / REF. / DIF.", header_style),
+        Paragraph("NDRE · ACTUAL / REF. / DIF.", header_style),
         Paragraph("ESTADO GENERAL", header_style),
     ]]
     states = []
@@ -991,29 +825,14 @@ def _sar_metrics(row):
     ratio_previous_n = get_num(["sar_VH_minus_VV_anterior_dB"])
     ratio_delta_n = get_num(["sar_delta_VH_minus_VV_dB"])
 
-    # Si falta el delta exportado, calcularlo solo a partir de los dos valores de origen.
-    if vv_delta_n is None and vv_actual_n is not None and vv_previous_n is not None:
-        vv_delta_n = vv_actual_n - vv_previous_n
-    if vh_delta_n is None and vh_actual_n is not None and vh_previous_n is not None:
-        vh_delta_n = vh_actual_n - vh_previous_n
-    if ratio_delta_n is None and ratio_actual_n is not None and ratio_previous_n is not None:
-        ratio_delta_n = ratio_actual_n - ratio_previous_n
-
-    # Compatibilidad con exportaciones anteriores que solo incluían VV en texto.
-    if vv_actual_n is None:
-        texts = " ".join(str(row.get(f, "")) for f in ("hallazgo_agis", "fundamento_interpretacion", "hipotesis_agis", "que_revisar"))
-        match = re.search(r"VV\s+actual\s*[:=]?\s*([-+]?\d+(?:[.,]\d+)?)\s*dB", texts, re.I)
-        if match:
-            vv_actual_n = _num(match.group(1))
-        match = re.search(r"VV\s+anterior\s*[:=]?\s*([-+]?\d+(?:[.,]\d+)?)\s*dB", texts, re.I)
-        if match:
-            vv_previous_n = _num(match.group(1))
-        if vv_delta_n is None and vv_actual_n is not None and vv_previous_n is not None:
-            vv_delta_n = vv_actual_n - vv_previous_n
-
-    comparison = str(row.get("sar_tipo_comparacion", row.get("__tipo_comparacion_SAR", "—")))
-    if comparison in ("nan", "None", ""):
-        comparison = "—"
+    comparable = _field(row, "sar_tipo_comparacion") == "MISMA_ORBITA_SENTIDO_PLATAFORMA"
+    if not comparable:
+        vv_previous_n = vh_previous_n = ratio_previous_n = None
+        vv_delta_n = vh_delta_n = ratio_delta_n = None
+    if vv_actual_n is None or vv_previous_n is None: vv_delta_n = None
+    if vh_actual_n is None or vh_previous_n is None: vh_delta_n = None
+    if ratio_actual_n is None or ratio_previous_n is None: ratio_delta_n = None
+    comparison = "Misma órbita, sentido y plataforma" if comparable else "Comparación temporal no acreditada"
     s1_date = _fmt(row.get("sar_fecha_actual", row.get("ultima_pasada_S1", "—")))
 
     return {
@@ -1027,6 +846,8 @@ def _sar_metrics(row):
 
 def build_pdf(df, gdf, raster, logo_bytes):
 
+    if "tipo_geometria" not in gdf or not gdf["tipo_geometria"].eq("LOTE").all():
+        raise ValueError("El informe comercial requiere exclusivamente geometrías LOTE.")
     logo_bytes = _resolve_logo_bytes(logo_bytes)
 
     out = BytesIO()
@@ -1040,9 +861,9 @@ def build_pdf(df, gdf, raster, logo_bytes):
         bottomMargin=15 * mm
     )
     # Identificador verificable del generador realmente ejecutado.
-    doc.title = "AGIS Informe de Monitoreo — Generador Adaptativo SAR Trivariado V5"
+    doc.title = "AGIS Informe de Monitoreo — Generador R4"
     doc.author = "AGIS"
-    doc.subject = "PDF generado con interpretación SAR trivariada VV, VH y VH−VV — V5"
+    doc.subject = "Presentación del contrato AGIS R4"
 
     styles = getSampleStyleSheet()
 
@@ -1613,7 +1434,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
                 # puedan apreciarse correctamente y no compitan con la tabla.
                 story.append(
                     Paragraph(
-                        "Evidencia óptica relacionada con Clorofila · NDRE",
+                        "Indicador óptico NDRE",
                         ParagraphStyle(
                             "StateMapTitleNDRE",
                             parent=body,
@@ -1635,7 +1456,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
                 story.append(Spacer(1, 2.5 * mm))
                 story.append(
                     Paragraph(
-                        "Evidencia óptica relacionada con Agua Vegetal · NDMI",
+                        "Indicador óptico NDMI",
                         ParagraphStyle(
                             "StateMapTitleNDMI",
                             parent=body,
@@ -1885,11 +1706,11 @@ def build_pdf(df, gdf, raster, logo_bytes):
         mode = _monitoring_mode(row)
         if mode == "MONITOREO MIXTO":
             banner_title = "MONITOREO MIXTO"
-            banner_subtitle = "Evidencia óptica parcial · radar SAR completa la continuidad del monitoreo"
+            banner_subtitle = "Evidencia óptica parcial · evidencia SAR disponible"
             banner_color = MIXED_GREEN
         else:
             banner_title = "MONITOREO ÓPTICO"
-            banner_subtitle = "Evidencia óptica suficiente · radar SAR como evidencia complementaria"
+            banner_subtitle = "Evidencia óptica suficiente · SAR complementario si disponible"
             banner_color = GREEN
 
         optical_banner = RoundedTable([[
@@ -1927,41 +1748,9 @@ def build_pdf(df, gdf, raster, logo_bytes):
         # -----------------------------------------------------
         # INDICADORES — versión simple
         # -----------------------------------------------------
-        raw_conv = str(
-            row["convergencia"] if "convergencia" in row.index else "—"
-        ).strip().lower()
-
-        if raw_conv in ("true", "1", "sí", "si", "yes"):
-            consistency_title = "Convergencia relativa"
-            consistency_note = "Ambos indicadores presentan valores relativamente bajos frente a sus comparables."
-            consistency_bg = "#F0F6F2"
-            consistency_color = GREEN
-        elif raw_conv in ("false", "0", "no"):
-            ndmi_state = str(row.get("senal_relativa_NDMI", "")).strip().upper()
-            ndre_state = str(row.get("senal_relativa_NDRE", "")).strip().upper()
-            has_inconclusive = (
-                "NO CONCLUYENTE" in ndmi_state
-                or "NO_CONCLUYENTE" in ndmi_state
-                or "NO CONCLUYENTE" in ndre_state
-                or "NO_CONCLUYENTE" in ndre_state
-                or not ndmi_state
-                or not ndre_state
-            )
-            if has_inconclusive:
-                consistency_title = "Convergencia no evaluable"
-                consistency_note = "Falta evidencia comparable para establecer la relación entre ambos indicadores."
-                consistency_bg = "#F1F3F5"
-                consistency_color = CHARCOAL
-            else:
-                consistency_title = "Sin convergencia relativa"
-                consistency_note = "No se observa una señal relativa baja simultánea en ambos indicadores."
-                consistency_bg = "#FFFBE6"
-                consistency_color = "#8A7600"
-        else:
-            consistency_title = "Sin conclusión"
-            consistency_note = "No hay evidencia suficiente para compararlas."
-            consistency_bg = "#F1F3F5"
-            consistency_color = CHARCOAL
+        consistency_title, consistency_note = _consistency(row)
+        consistency_bg = "#F0F6F2"
+        consistency_color = GREEN
 
         indicator_cells = [
             _priority_comparison_cell(row, "ndre", body),
@@ -2013,9 +1802,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
             ),
             Paragraph(
                 (
-                    "SAR VV (base) · NDRE (capa óptica)"
-                    + (" · Focos" if "tipo_geometria" in gdf.columns and
-                       (gdf["tipo_geometria"].astype(str) != "LOTE").any() else "")
+                    "Visualización ilustrativa · no delimita sectores de atención"
                 ),
                 ParagraphStyle(
                     "MapLegendFinal",
