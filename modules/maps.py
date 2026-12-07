@@ -507,8 +507,8 @@ def record_map(raster, gdf, record_id):
     # -----------------------------------------------------
 
     sub = gdf[
-        gdf["id_unico"].astype(str).str.strip().str.lstrip("0")
-        == str(record_id).strip().lstrip("0")
+        gdf["id_unico"].astype(str)
+        == str(record_id)
     ].copy()
 
     if sub.empty:
@@ -989,9 +989,9 @@ def radar_record_map(raster, gdf, record_id):
     if "id_unico" not in gdf.columns:
         return None
 
-    target = str(record_id).strip().lstrip("0") or "0"
+    target = str(record_id)
     sub = gdf[
-        gdf["id_unico"].astype(str).str.strip().str.lstrip("0").replace("", "0") == target
+        gdf["id_unico"].astype(str) == target
     ].copy()
 
     if sub.empty:
