@@ -184,14 +184,14 @@ def _priority_donut(high, medium, follow):
     labels = ["Prioridad alta", "Prioridad media", "Seguimiento"]
 
     if sum(values) > 0:
-        ax.pie(
+        wedges, _ = ax.pie(
             values,
-            labels=labels,
-            autopct="%1.0f%%",
+            colors=["#FF1744", "#E8D16A", "#279C48"],
             startangle=90,
             wedgeprops={"width": 0.38}
         )
 
+        ax.legend(wedges, [f"{label}: {v} ({v/sum(values):.0%})" for label,v in zip(labels,values)], loc="lower center", bbox_to_anchor=(0.5,-0.23), fontsize=8, frameon=False)
     fig.tight_layout()
 
     buf = BytesIO()
@@ -454,9 +454,20 @@ def _interpretation_sections(row, radar_only=False):
                 if part and part not in parts:
                     parts.append(part)
         return " · ".join(parts)
+    raw = _field(row, "hallazgo_agis")
+    # Only remove recognized radar repetitions, already shown in metrics.
+    short = re.split(r"(?<=\.)\s+(?:La señal VV|VV actual:|Observación radar:)", raw, maxsplit=1)[0]
+    short = re.sub(r"(presenta un rezago de tendencia) de .*?sin nivel bajo .*?: se informa como observación, pero no cumple ambos criterios de la señal relativa baja\.", r"\1, pero no cumple ambos criterios de señal relativa baja.", short)
+    short = re.sub(r"no presenta nivel bajo \([^)]*\) ni rezago de tendencia suficiente \([^)]*\)\.", "no presenta nivel bajo ni rezago suficiente.", short)
+    foundation = _field(row, "fundamento_interpretacion")
+    candidate = " Las relaciones indicador–variable son candidatas, no validadas." if "candidat" in foundation.lower() else ""
+    priority = _field(row, "fundamento_prioridad")
+    group = re.search(r"La mediana de cambio del grupo.*?evolucionó a la baja en esta ventana\.", priority)
+    if group: short += " El grupo del cultivo también registró una evolución a la baja; la prioridad es relativa."
+    # Unrecognized findings remain intact rather than inventing a summary.
     return [
-        ("Hallazgo y respaldo", unique(_field(row, "hallazgo_agis"), _field(row, "fundamento_prioridad"), _field(row, "fundamento_interpretacion"))),
-        ("Hipótesis", _field(row, "hipotesis_agis")),
+        ("Hallazgo AGIS", short),
+        ("Hipótesis", _field(row, "hipotesis_agis") + candidate),
         ("Qué revisar", _field(row, "que_revisar")),
         ("Alcance", unique(_field(row, "hipotesis_alternativas"), _field(row, "limitaciones"), _field(row, "nota_espacial"))),
     ]
@@ -565,9 +576,9 @@ def _temporal_trend_cell(row, index_name, trend_cell_style):
             trend_cell_style
         )
 
-    if delta > 0:
+    if round(delta, 3) > 0:
         arrow, color_hex = "↑", "#25834A"
-    elif delta < 0:
+    elif round(delta, 3) < 0:
         arrow, color_hex = "↓", "#C43D42"
     else:
         arrow, color_hex = "→", "#626A66"
@@ -575,7 +586,7 @@ def _temporal_trend_cell(row, index_name, trend_cell_style):
     return Paragraph(
         f"<b>{current_txt}</b>"
         f"<br/><font size='6.5' color='#626A66'>Ref.: {reference_num:.3f}</font>"
-        f"<br/><font color='{color_hex}'><b>{arrow} {delta:+.3f}</b></font>",
+        f"<br/><font color='{color_hex}'><b>{arrow} {0.0 if round(delta,3)==0 else delta:+.3f}</b></font>",
         trend_cell_style
     )
 
@@ -652,7 +663,7 @@ def _priority_comparison_cell(row, index_name, body):
 
 def _state_table(df, body, small, follow_df=None):
     if follow_df is None:
-        follow_df = df[df["prioridad"] == "SEGUIMIENTO"].copy()
+        follow_df = df[(df["prioridad"] == "SEGUIMIENTO") & ~df.apply(_is_radar_only, axis=1)].copy()
     else:
         follow_df = follow_df.copy()
     if follow_df.empty:
@@ -688,7 +699,7 @@ def _state_table(df, body, small, follow_df=None):
         Paragraph("MODALIDAD", header_style),
         Paragraph("NDMI · ACTUAL / REF. / DIF.", header_style),
         Paragraph("NDRE · ACTUAL / REF. / DIF.", header_style),
-        Paragraph("ESTADO GENERAL", header_style),
+        
     ]]
     states = []
 
@@ -703,12 +714,12 @@ def _state_table(df, body, small, follow_df=None):
             Paragraph(escape(mode.replace("MONITOREO ", "")), state_cell_style),
             _temporal_trend_cell(row, "ndmi", trend_cell_style),
             _temporal_trend_cell(row, "ndre", trend_cell_style),
-            Paragraph(estado, state_cell_style),
+
         ])
 
     table = Table(
         rows,
-        colWidths=[32 * mm, 20 * mm, 25 * mm, 37 * mm, 37 * mm, 24 * mm],
+        colWidths=[35 * mm, 22 * mm, 28 * mm, 45 * mm, 45 * mm],
         repeatRows=1
     )
 
@@ -728,12 +739,6 @@ def _state_table(df, body, small, follow_df=None):
     for r, state in enumerate(states, start=1):
         if r % 2 == 0:
             style.append(("BACKGROUND", (0, r), (-1, r), colors.HexColor("#F7F9F7")))
-        if "observar" in state:
-            style.append(("TEXTCOLOR", (5, r), (5, r), colors.HexColor("#7A6414")))
-        elif "sar" in state:
-            style.append(("TEXTCOLOR", (5, r), (5, r), colors.HexColor("#4A4F4C")))
-        else:
-            style.append(("TEXTCOLOR", (5, r), (5, r), colors.HexColor(GREEN)))
 
     table.setStyle(TableStyle(style))
     return table
@@ -783,6 +788,20 @@ def _sar_metrics(row):
         "delta_vv_num": vv_delta_n, "delta_vh_num": vh_delta_n, "delta_ratio_num": ratio_delta_n,
         "comparison": comparison, "s1_date": s1_date,
     }
+
+
+def _radar_short(row):
+    raw = _field(row, "hallazgo_agis")
+    if "la estabilidad se refiere solo a VV" in raw:
+        return "VV dentro del umbral; VH o VH−VV fuera del umbral provisional."
+    if "VH y VH−VV también se mantienen" in raw:
+        return "VV, VH y VH−VV dentro del umbral provisional."
+    match = re.search(r"La señal VV (aumentó|disminuyó)", raw)
+    if match:
+        return "VV " + match.group(1) + ". Ver variaciones en tabla."
+    if "La señal VV se mantiene" in raw:
+        return "VV dentro del umbral provisional."
+    return raw
 
 
 def _map_image(source, width, height):
@@ -1445,7 +1464,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
         # La tabla comienza en una página independiente.
         story.append(PageBreak())
 
-        follow_df = df[df["prioridad"] == "SEGUIMIENTO"].copy()
+        follow_df = df[(df["prioridad"] == "SEGUIMIENTO") & ~df.apply(_is_radar_only, axis=1)].copy()
         if not follow_df.empty:
             # Una sola tabla continua: ReportLab distribuye las filas según el
             # espacio real disponible en cada página y repite el encabezado.
@@ -1590,7 +1609,13 @@ def build_pdf(df, gdf, raster, logo_bytes):
             f"<b>{_fmt(row['establecimiento'])} · "
             f"{_fmt(row['lote'])}</b>"
         )
-        crop_text = f"{_fmt(row['cultivo'])}"
+        crop_text = escape(_fmt(row['cultivo']))
+        try:
+            geom = gdf[gdf["id_unico"].astype(str) == str(row["id_unico"])]
+            if len(geom) == 1:
+                crop_text += f" · {geom.to_crs(epsg=6933).geometry.area.iloc[0]/10000:.1f} ha"
+        except Exception:
+            pass
 
         title_cell = [
             Paragraph(title_text, ParagraphStyle(
@@ -1799,14 +1824,14 @@ def build_pdf(df, gdf, raster, logo_bytes):
         if not priority_df.empty:
             story.append(PageBreak())
         story.append(Paragraph("Seguimiento por radar SAR", h2))
-        story.append(Paragraph("Sin evidencia óptica suficiente. Los cambios de radar no constituyen un diagnóstico. Valores en dB: actual / anterior / diferencia. — indica dato no disponible o no comparable.", body))
+        story.append(Paragraph("Sin evidencia óptica suficiente. Los cambios de radar no constituyen un diagnóstico. Valores en dB: actual / anterior / diferencia. — indica dato no disponible o no comparable. Contrastar los cambios con observaciones anteriores y verificar humedad, cobertura o estructura en campo. Seguimiento no implica normalidad del cultivo.", body))
         rs = ParagraphStyle("RadarCompact", parent=small, fontSize=7.5, leading=9)
         def cell(t): return Paragraph(escape(str(t)), rs)
-        rows = [[cell(t) for t in ("Lote / cultivo", "VV", "VH", "VH−VV", "Fechas y comparación", "Hallazgo / revisión")]]
+        rows = [[cell(t) for t in ("Lote / cultivo", "VV", "VH", "VH−VV", "Fechas y comparación", "Hallazgo SAR")]]
         for _, row in radar_df.iterrows():
             m = _sar_metrics(row)
             vals = [" / ".join(m[k] for k in keys) for keys in [("vv_actual","vv_anterior","delta"),("vh_actual","vh_anterior","delta_vh"),("ratio_actual","ratio_anterior","delta_ratio")]]
-            rows.append([cell(_field(row,"establecimiento") + " · " + _field(row,"lote") + " / " + _field(row,"cultivo") + " / " + _field(row,"prioridad")), *[cell(v) for v in vals], cell(_field(row,"sar_fecha_actual") + " / " + _field(row,"sar_fecha_anterior") + " · " + m["comparison"]), cell(_field(row,"hallazgo_agis") + " · " + _field(row,"que_revisar"))])
+            rows.append([cell(_field(row,"establecimiento") + " · " + _field(row,"lote") + " / " + _field(row,"cultivo") + " / " + _field(row,"prioridad")), *[cell(v) for v in vals], cell(_field(row,"sar_fecha_actual") + " / " + _field(row,"sar_fecha_anterior") + " · " + m["comparison"]), cell(_radar_short(row))])
         table = Table(rows, colWidths=[32*mm,23*mm,23*mm,23*mm,30*mm,44*mm], repeatRows=1)
         table.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"TOP"),("BACKGROUND",(0,0),(-1,0),colors.HexColor("#EAF3EE")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F4F6F4")]),("LINEBELOW",(0,0),(-1,-1),0.3,colors.lightgrey)]))
         story.append(table)
