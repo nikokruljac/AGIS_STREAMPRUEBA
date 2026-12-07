@@ -165,9 +165,9 @@ def _add_continuous_legend(fig, ax, cmap, vmin, vmax, label, unit=""):
         cax = fig.add_axes([0.12, 0.075, 0.76, 0.022])
 
     cbar = fig.colorbar(scalar, cax=cax, orientation="horizontal")
-    cbar.set_label(label + (f" ({unit})" if unit else ""), fontsize=6.5, labelpad=2)
+    cbar.set_label(label + (f" ({unit})" if unit else ""), fontsize=10, labelpad=2)
     cbar.ax.xaxis.set_label_position("top")
-    cbar.ax.tick_params(labelsize=6, length=1.5, pad=1)
+    cbar.ax.tick_params(labelsize=9, length=1.5, pad=1)
     cbar.outline.set_linewidth(0.5)
 
 
@@ -465,13 +465,8 @@ def raster_map(
         pady = max(dy * 0.08, abs(bounds.top - bounds.bottom) * 0.001)
         ax.set_xlim(minx - padx, maxx + padx)
         ax.set_ylim(miny - pady, maxy + pady)
-        _add_satellite_with_retry(ax, crs)
-        ax.imshow(masked, cmap=cmap, interpolation="nearest",
-                  extent=[bounds.left, bounds.right, bounds.bottom, bounds.top],
-                  origin="upper", vmin=vmin, vmax=vmax, alpha=0.68)
-        if sector_plot is not None and not sector_plot.empty:
-            sector_plot.boundary.plot(ax=ax, color="white", linewidth=0.85, alpha=0.98)
         # Expand geographic extent to fill the panel without distorting coordinates.
+        ax.set_aspect(1.0 if not getattr(crs, "is_geographic", False) else 1.0 / np.cos(np.deg2rad((miny+maxy)/2)))
         fig.canvas.draw()
         box = ax.get_position(original=True)
         target = box.width * fig.get_figwidth() / (box.height * fig.get_figheight())
@@ -484,6 +479,12 @@ def raster_map(
             mid=(x0+x1)/2; ax.set_xlim(mid-h*desired/2,mid+h*desired/2)
         else:
             mid=(y0+y1)/2; ax.set_ylim(mid-w/desired/2,mid+w/desired/2)
+        _add_satellite_with_retry(ax, crs)
+        ax.imshow(masked, cmap=cmap, interpolation="nearest",
+                  extent=[bounds.left, bounds.right, bounds.bottom, bounds.top],
+                  origin="upper", vmin=vmin, vmax=vmax, alpha=0.68)
+        if sector_plot is not None and not sector_plot.empty:
+            sector_plot.boundary.plot(ax=ax, color="white", linewidth=0.85, alpha=0.98)
         ax.set_axis_off()
         # Borde blanco fino: delimita cada panel sin separarlos visualmente.
         for spine in ax.spines.values():
@@ -499,8 +500,8 @@ def raster_map(
         cax = fig.add_axes([0.22, 0.095, 0.56, 0.022])
         cbar = fig.colorbar(scalar, cax=cax, orientation="horizontal")
         legend_name = "NDMI · menor a mayor valor" if band == 3 else "NDRE · menor a mayor valor"
-        cbar.set_label(legend_name, fontsize=6.5, labelpad=2)
-        cbar.ax.tick_params(labelsize=6, length=1.5, pad=1)
+        cbar.set_label(legend_name, fontsize=10, labelpad=2)
+        cbar.ax.tick_params(labelsize=9, length=1.5, pad=1)
         cbar.outline.set_linewidth(0.5)
     if title:
         fig.suptitle(title, x=0.03, ha="left", fontsize=11, fontweight="bold", color=CHARCOAL)
