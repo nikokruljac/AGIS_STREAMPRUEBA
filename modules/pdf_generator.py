@@ -326,37 +326,7 @@ def _is_true(value):
 
 
 def _monitoring_mode(row):
-    """
-    Modalidad definida por cobertura óptica espacial.
-    Prioriza el campo generado por GEE; conserva compatibilidad con CSV antiguos.
-    """
-    if "modalidad_monitoreo" in row.index and pd.notna(row["modalidad_monitoreo"]):
-        mode = str(row["modalidad_monitoreo"]).strip().upper()
-        if mode in ("MONITOREO OPTICO", "MONITOREO MIXTO", "MONITOREO POR RADAR SAR"):
-            return mode
-
-    return "MONITOREO POR RADAR SAR" if _legacy_radar_only(row) else "MONITOREO OPTICO"
-
-
-def _legacy_radar_only(row):
-    sar_available = _is_true(
-        row["SAR_disponible"] if "SAR_disponible" in row.index else False
-    )
-
-    if not sar_available:
-        return False
-
-    if "lineas_evidencia_utilizables" in row.index:
-        try:
-            value = row["lineas_evidencia_utilizables"]
-            if pd.notna(value):
-                return float(value) <= 0
-        except Exception:
-            pass
-
-    ndre_missing = "ndre" not in row.index or pd.isna(row["ndre"])
-    ndmi_missing = "ndmi" not in row.index or pd.isna(row["ndmi"])
-    return ndre_missing and ndmi_missing
+    return _field(row, "modalidad_monitoreo", "MODALIDAD NO INFORMADA")
 
 
 def _is_radar_only(row):
@@ -429,44 +399,17 @@ def _sar_direction(delta):
 
 
 def _state_signal(row, signal_field, value_field):
-    """Presenta el estado calculado por AGIS sin inferir diagnósticos nuevos."""
-    signal = (
-        str(row[signal_field]).strip().upper()
-        if signal_field in row.index and pd.notna(row[signal_field])
-        else ""
-    )
-    if signal == "BAJA_RELATIVA":
-        return "Señal baja relativa"
-    if signal in {"NO_CONCLUYENTE", "INDETERMINADA", "INDETERMINADO"}:
-        return "No concluyente"
-    if signal in {"SIN_EVIDENCIA", "NO_DISPONIBLE", "SIN_DATOS"}:
-        return "Sin evidencia óptica"
-    if signal in {"SIN_DESVIACION_RELATIVA", "SIN DESVIACION RELATIVA", "NORMAL"}:
-        return "Sin desviación relativa"
-    if not signal and value_field in row.index and pd.notna(row[value_field]):
-        return "Estado no informado"
-    return "Sin evidencia óptica"
+    signal = _field(row, signal_field)
+    usable = _field(row, value_field + "_utilizable").lower()
+    if usable == "false":
+        return "Sin evidencia óptica utilizable" + (" (estado exportado: " + signal + ")" if signal else "")
+    if usable != "true":
+        return "Utilizabilidad no informada" + (" (" + signal + ")" if signal else "")
+    return {"BAJA_RELATIVA": "Señal baja relativa", "NO_CONCLUYENTE": "No concluyente"}.get(signal, signal or "Estado no informado")
 
 
 def _general_state(row):
-    mode = _monitoring_mode(row)
-    if mode == "MONITOREO POR RADAR SAR":
-        return "Seguimiento por SAR"
-
-    ndmi_low = (
-        "senal_relativa_NDMI" in row.index
-        and str(row["senal_relativa_NDMI"]).strip().upper() == "BAJA_RELATIVA"
-    )
-    ndre_low = (
-        "senal_relativa_NDRE" in row.index
-        and str(row["senal_relativa_NDRE"]).strip().upper() == "BAJA_RELATIVA"
-    )
-
-    if ndmi_low and ndre_low:
-        return "Observar ambas dimensiones"
-    if ndmi_low or ndre_low:
-        return "Observar"
-    return "Seguimiento"
+    return _field(row, "prioridad", "Prioridad no informada")
 
 
 def _sar_pattern_label(row):
@@ -504,7 +447,8 @@ def _consistency(row):
 
 def _interpretation_sections(row, radar_only=False):
     radar = _sar_metrics(row)
-    evidence = []
+    coverage = _num(row.get("cobertura_optica_pct"))
+    evidence = ["Cobertura óptica: " + (f"{coverage:.1f}%" if coverage is not None else "no informada") + "."]
     if not radar_only:
         evidence.append("NDMI: " + _state_signal(row, "senal_relativa_NDMI", "ndmi") + "; NDRE: " + _state_signal(row, "senal_relativa_NDRE", "ndre") + ".")
     if _is_true(row.get("SAR_disponible", False)):
@@ -521,7 +465,9 @@ def _interpretation_sections(row, radar_only=False):
     return [
         ("Por qué esta prioridad", _field(row, "fundamento_prioridad", "Fundamento no informado.")),
         ("Evidencias disponibles", " ".join(evidence)),
-        ("Interpretación AGIS", _field(row, "hipotesis_agis", "Sin interpretación informada.")),
+        ("Hallazgo AGIS", _field(row, "hallazgo_agis", "Hallazgo no informado.")),
+        ("Hipótesis AGIS", _field(row, "hipotesis_agis", "Hipótesis no informada.")),
+        ("Fundamento interpretativo", _field(row, "fundamento_interpretacion", "Fundamento no informado.")),
         ("Qué conviene verificar", _field(row, "que_revisar", "Sin verificación informada.")),
         ("Alcance", scope),
     ]
@@ -611,8 +557,9 @@ def _temporal_trend_cell(row, index_name, trend_cell_style):
         else ""
     )
 
-    current_txt = _fmt2(current)
-    if state.startswith("NO_") or reference is None or pd.isna(reference) or delta_value is None or pd.isna(delta_value):
+    usable = _is_true(row.get(current_field + "_utilizable"))
+    current_txt = _fmt2(current) if usable else "—"
+    if not usable or not re.fullmatch(r"DISPONIBLE_\d+D", state) or reference is None or pd.isna(reference) or delta_value is None or pd.isna(delta_value):
         label = "Sin dato óptico" if _is_radar_only(row) else "Sin comparación"
         return Paragraph(
             f"<b>{current_txt}</b><br/>"
@@ -662,7 +609,8 @@ def _priority_comparison_cell(row, index_name, body):
     )
 
     index_label = suffix
-    current_txt = _fmt2(current)
+    usable = _is_true(row.get(current_field + "_utilizable"))
+    current_txt = _fmt2(current) if usable else "—"
 
     lines = [
         f"<font size='8' color='#33503F'><b>{index_label}</b></font>",
@@ -670,7 +618,7 @@ def _priority_comparison_cell(row, index_name, body):
     ]
 
     valid_comparison = (
-        not state.startswith("NO_")
+        usable and bool(re.fullmatch(r"DISPONIBLE_\d+D", state))
         and reference is not None and not pd.isna(reference)
         and delta_value is not None and not pd.isna(delta_value)
     )
@@ -763,7 +711,7 @@ def _state_table(df, body, small, follow_df=None):
         rows.append([
             Paragraph(f"<b>{_fmt(row['establecimiento'])}</b>", state_cell_style),
             Paragraph(f"<b>{_fmt(row['lote'])}</b>", state_cell_style),
-            Paragraph(mode.replace("MONITOREO ", ""), state_cell_style),
+            Paragraph(escape(mode.replace("MONITOREO ", "")), state_cell_style),
             _temporal_trend_cell(row, "ndmi", trend_cell_style),
             _temporal_trend_cell(row, "ndre", trend_cell_style),
             Paragraph(estado, state_cell_style),
@@ -825,6 +773,10 @@ def _sar_metrics(row):
     ratio_previous_n = get_num(["sar_VH_minus_VV_anterior_dB"])
     ratio_delta_n = get_num(["sar_delta_VH_minus_VV_dB"])
 
+    if not _is_true(row.get("SAR_disponible")):
+        vv_actual_n = vh_actual_n = ratio_actual_n = None
+        vv_previous_n = vh_previous_n = ratio_previous_n = None
+        vv_delta_n = vh_delta_n = ratio_delta_n = None
     comparable = _field(row, "sar_tipo_comparacion") == "MISMA_ORBITA_SENTIDO_PLATAFORMA"
     if not comparable:
         vv_previous_n = vh_previous_n = ratio_previous_n = None
@@ -833,7 +785,7 @@ def _sar_metrics(row):
     if vh_actual_n is None or vh_previous_n is None: vh_delta_n = None
     if ratio_actual_n is None or ratio_previous_n is None: ratio_delta_n = None
     comparison = "Misma órbita, sentido y plataforma" if comparable else "Comparación temporal no acreditada"
-    s1_date = _fmt(row.get("sar_fecha_actual", row.get("ultima_pasada_S1", "—")))
+    s1_date = _fmt(row.get("sar_fecha_actual"))
 
     return {
         "vv_actual": fmt(vv_actual_n), "vv_anterior": fmt(vv_previous_n), "delta": fmt(vv_delta_n),
@@ -861,9 +813,9 @@ def build_pdf(df, gdf, raster, logo_bytes):
         bottomMargin=15 * mm
     )
     # Identificador verificable del generador realmente ejecutado.
-    doc.title = "AGIS Informe de Monitoreo — Generador R4"
+    doc.title = "AGIS Informe de Monitoreo — Generador R10-B"
     doc.author = "AGIS"
-    doc.subject = "Presentación del contrato AGIS R4"
+    doc.subject = "Presentación del contrato AGIS 1.1.2"
 
     styles = getSampleStyleSheet()
 
@@ -1708,9 +1660,13 @@ def build_pdf(df, gdf, raster, logo_bytes):
             banner_title = "MONITOREO MIXTO"
             banner_subtitle = "Evidencia óptica parcial · evidencia SAR disponible"
             banner_color = MIXED_GREEN
-        else:
+        elif mode == "MONITOREO OPTICO":
             banner_title = "MONITOREO ÓPTICO"
             banner_subtitle = "Evidencia óptica suficiente · SAR complementario si disponible"
+            banner_color = GREEN
+        else:
+            banner_title = escape(mode)
+            banner_subtitle = "Modalidad sin interpretación disponible"
             banner_color = GREEN
 
         optical_banner = RoundedTable([[
@@ -2110,4 +2066,3 @@ def build_pdf(df, gdf, raster, logo_bytes):
     out.seek(0)
 
     return out
-
