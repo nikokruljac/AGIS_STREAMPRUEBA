@@ -1,0 +1,2225 @@
+{
+ "contrato": "AGIS_CONTRATO_LECTURA",
+ "version_contrato": "1.1.2",
+ "motor_de_referencia": "R9 (build V168_R9_0, equivalente funcional a R7.1, KB-010 2.3.0); misma estructura de 143 columnas que R5.2",
+ "estado": "VIGENTE v1.1.2 (R9-E): neutralización de referencias a clientes en los textos; esquema idéntico al de 1.1.1; Streamlit sin modificar",
+ "cambios_respecto_de_1_0_0": [
+  "Tipos, ausentes y estados DECLARADOS desde el motor, no tomados de lo observado en una corrida.",
+  "Estados abiertos: un valor no catalogado se muestra como tal (advertencia), no invalida el archivo.",
+  "Se separan parámetros provisionales ajustados localmente de validados (hoy ninguno validado).",
+  "Se quitó la exigencia implícita de campos internos y se prohíbe inferir valores ausentes.",
+  "1.1.1 (tras la corrida real est_muestra2): estado NO_UTILIZABLE_ACTUAL en estado_comparacion_*; cadena vacía como ausente en propiedades anulables del GeoJSON; regla K6.",
+  "Clasificación de esquemas: actual / posterior / anterior reconocido / degradado / inválido (un esquema anterior ya no es un error).",
+  "1.1.2 (R9-E, a pedido del director): se neutraliza el nombre del cliente en los textos del contrato; el esquema (columnas, orden, tipos, ausentes, estados, reglas) es idéntico al de 1.1.1 y se cubre con la misma suite de pruebas."
+ ],
+ "reglas_de_lectura": [
+  "R1. Leer por NOMBRE de columna, nunca por posición (posicion_referencia es informativa).",
+  "R2. Una celda vacía significa 'sin dato': no es cero, no es 'estable', no es falso. Algunas fechas usan además el texto SIN_DATOS (ver 'ausente' de cada columna).",
+  "R3. No inferir información ausente: no completar un valor vacío con otro campo, con una corrida anterior ni con un promedio.",
+  "R4. No exigir ni esperar campos internos del motor (ver 'interno_no_exportado'); nunca fallar por su ausencia.",
+  "R5. Los estados son abiertos salvo que se indique lo contrario: un valor nuevo no catalogado se muestra sin interpretarlo y se informa como advertencia.",
+  "R6. Las columnas adicionales no declaradas se ignoran (advertencia); las columnas faltantes degradan capacidades, no invalidan el archivo si el núcleo está presente.",
+  "R7. id_unico, establecimiento y cualquier identificador se leen como TEXTO.",
+  "R8. Los textos cambian de redacción entre versiones; la comparación temporal usa columnas numéricas y de trazabilidad."
+ ],
+ "nucleo_de_lectura": [
+  "id_unico",
+  "lote",
+  "cultivo",
+  "prioridad"
+ ],
+ "tipos": {
+  "texto": "cadena",
+  "identificador": "cadena; leer como texto",
+  "entero": "-?\\d+",
+  "decimal": "número con punto decimal (puede ser entero)",
+  "numero": "entero o decimal",
+  "booleano": "true | false",
+  "fecha": "AAAA-MM-DD",
+  "lista_pipe": "elementos separados por |"
+ },
+ "archivos_exportados": [
+  {
+   "id": "CSV_COMERCIAL",
+   "patron": "<cliente>_<AAAA-MM-DD>.csv",
+   "carpeta": "GEE_Monitoreo_Inteligente",
+   "filas": "una por lote",
+   "clave": "id_unico",
+   "uso": "fuente principal de lectura y de continuidad"
+  },
+  {
+   "id": "GEOJSON_LOTES",
+   "patron": "AGIS_FOCOS_<cliente>_<AAAA-MM-DD>.geojson",
+   "carpeta": "GEE_Monitoreo_Inteligente",
+   "geometria": "Polygon/MultiPolygon por lote (contorno), no focos",
+   "propiedades": [
+    {
+     "propiedad": "tipo_geometria",
+     "tipo": "texto",
+     "anulable": false
+    },
+    {
+     "propiedad": "id_unico",
+     "tipo": "identificador",
+     "anulable": false
+    },
+    {
+     "propiedad": "lote",
+     "tipo": "texto",
+     "anulable": false
+    },
+    {
+     "propiedad": "establecimiento",
+     "tipo": "texto",
+     "anulable": true
+    },
+    {
+     "propiedad": "cliente",
+     "tipo": "texto",
+     "anulable": false
+    },
+    {
+     "propiedad": "cultivo",
+     "tipo": "texto",
+     "anulable": false
+    },
+    {
+     "propiedad": "prioridad",
+     "tipo": "texto",
+     "anulable": false
+    },
+    {
+     "propiedad": "SAR_disponible",
+     "tipo": "booleano",
+     "anulable": true
+    },
+    {
+     "propiedad": "radar_VV_observado",
+     "tipo": "decimal",
+     "anulable": true
+    },
+    {
+     "propiedad": "radar_VV_anterior",
+     "tipo": "decimal",
+     "anulable": true
+    },
+    {
+     "propiedad": "radar_delta_VV",
+     "tipo": "decimal",
+     "anulable": true
+    },
+    {
+     "propiedad": "fecha_S1_anterior",
+     "tipo": "fecha_o_SIN_DATOS",
+     "anulable": true
+    },
+    {
+     "propiedad": "ultima_pasada_S1",
+     "tipo": "fecha_o_SIN_DATOS",
+     "anulable": true
+    },
+    {
+     "propiedad": "tipo_comparacion_SAR",
+     "tipo": "texto",
+     "anulable": true
+    },
+    {
+     "propiedad": "fecha_monitoreo",
+     "tipo": "fecha",
+     "anulable": false
+    },
+    {
+     "propiedad": "estado_analisis_espacial",
+     "tipo": "texto",
+     "anulable": true
+    },
+    {
+     "propiedad": "n_px_nativos_20m_interior",
+     "tipo": "entero",
+     "anulable": true
+    },
+    {
+     "propiedad": "nota_espacial",
+     "tipo": "texto",
+     "anulable": true
+    }
+   ],
+   "ausente_en_propiedades_anulables": [
+    "null",
+    "cadena vacía"
+   ],
+   "regla": "Una propiedad anulable ausente puede venir como null o como cadena vacía (p. ej. n_px_nativos_20m_interior en lotes sin escenas ópticas); ambas significan sin dato. Solo debe contener tipo_geometria = LOTE. Una feature con otro tipo (p. ej. ZONA_COINCIDENCIA_OPTICA*) proviene de una versión anterior o de un archivo interno: no se muestra."
+  },
+  {
+   "id": "GEOTIFF_SAR_NDRE_NDMI",
+   "patron": "AGIS_SAR_NDRE_NDMI_<cliente>_<AAAA-MM-DD>.tif",
+   "carpeta": "GEE_Monitoreo_Inteligente",
+   "uso": "raster de apoyo (bandas SAR_VV, NDRE, NDMI; sin dato = -9999)"
+  }
+ ],
+ "archivos_solo_investigacion_interna": [
+  {
+   "patron": "AGIS_INTERNO_FOCOS_NO_VALIDADOS_<cliente>_<fecha>.geojson",
+   "carpeta": "GEE_Monitoreo_Inteligente_INTERNO_INVESTIGACION",
+   "regla": "NO debe leerse ni mostrarse al cliente"
+  }
+ ],
+ "exportado": {
+  "csv_columnas": [
+   {
+    "columna": "id_unico",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 1,
+    "tipo": "identificador",
+    "ausente": [],
+    "nota": "Clave del lote. Leer como TEXTO (en la muestra los ids son numéricos o alfanuméricos según el asset del cliente).",
+    "anulable": false
+   },
+   {
+    "columna": "lote",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 2,
+    "tipo": "texto",
+    "ausente": [],
+    "anulable": false
+   },
+   {
+    "columna": "cliente",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 3,
+    "tipo": "texto",
+    "ausente": [],
+    "anulable": false
+   },
+   {
+    "columna": "establecimiento",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 4,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "nota": "Valor libre del asset; puede ser numérico o texto. Leer como texto.",
+    "anulable": true
+   },
+   {
+    "columna": "cultivo",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 5,
+    "tipo": "texto",
+    "ausente": [],
+    "nota": "Nombre de cultivo tal como figura en el asset. Debe estar en el registro de cultivos (C001–C008) para ser analizado.",
+    "anulable": false
+   },
+   {
+    "columna": "campania",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 6,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "periodo_inicio",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 7,
+    "tipo": "fecha",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "periodo_fin",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 8,
+    "tipo": "fecha",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "prioridad_tipo",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 9,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "ORDEN_RELATIVO_DE_ATENCION_OPTICA",
+     "NO_DISPONIBLE"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "prioridad_regla",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 10,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "P25_NIVEL_Y_ANOMALIA_TENDENCIA_GRUPO_PROVISIONAL",
+     "NO_DISPONIBLE"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "cobertura_NDMI_previa_pct",
+    "grupo": "OPTICO",
+    "posicion_referencia": 11,
+    "tipo": "numero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "cobertura_NDRE_previa_pct",
+    "grupo": "OPTICO",
+    "posicion_referencia": 12,
+    "tipo": "numero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "estado_cobertura_previa",
+    "grupo": "OPTICO",
+    "posicion_referencia": 13,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "CALCULADA",
+     "SIN_ESCENAS_OPTICAS",
+     "SIN_RESULTADO_POR_LOTE",
+     "NO_CALCULADA",
+     "NO_DETERMINADA",
+     "ERROR_CALCULO"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "ultima_pasada_S2",
+    "grupo": "OPTICO",
+    "posicion_referencia": 14,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "ultima_pasada_S1",
+    "grupo": "SAR",
+    "posicion_referencia": 15,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "prioridad",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 16,
+    "tipo": "texto",
+    "ausente": [],
+    "estados_conocidos": [
+     "PRIORIDAD ALTA",
+     "PRIORIDAD MEDIA",
+     "SEGUIMIENTO"
+    ],
+    "estados_abiertos": false,
+    "nota": "Orden relativo de atención; no es diagnóstico ni severidad.",
+    "anulable": false
+   },
+   {
+    "columna": "fundamento_prioridad",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 17,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "tipo_interpretacion",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 18,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "CONVERGENCIA_NDMI_NDRE",
+     "NDMI_RELATIVA",
+     "NDRE_RELATIVA",
+     "SIN_DESVIACION_RELATIVA_SUFICIENTE"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "nivel_interpretacion",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 19,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "HIPOTESIS_A_VERIFICAR",
+     "INTERPRETACION_LIMITADA",
+     "SIN_INTERPRETACION"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "modalidad_monitoreo",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 20,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "MONITOREO OPTICO",
+     "MONITOREO MIXTO",
+     "MONITOREO POR RADAR SAR",
+     "NO_DETERMINABLE"
+    ],
+    "estados_abiertos": true,
+    "nota": "Derivada de cobertura_optica_pct (>=80 óptico; >=10 mixto; <10 radar). Con cobertura nula o sin escenas: NO_DETERMINABLE o RADAR SAR según el caso.",
+    "anulable": true
+   },
+   {
+    "columna": "cobertura_optica_pct",
+    "grupo": "OPTICO",
+    "posicion_referencia": 21,
+    "tipo": "numero",
+    "ausente": [
+     ""
+    ],
+    "nota": "Porcentaje 0–100. Vacío = no determinada (distinto de 0).",
+    "anulable": true
+   },
+   {
+    "columna": "cobertura_optica_estado",
+    "grupo": "OPTICO",
+    "posicion_referencia": 22,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "CALCULADA",
+     "SIN_ESCENAS_OPTICAS",
+     "SIN_RESULTADO_POR_LOTE",
+     "NO_CALCULADA",
+     "NO_DETERMINADA",
+     "ERROR_CALCULO"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "ndmi_utilizable",
+    "grupo": "OPTICO",
+    "posicion_referencia": 23,
+    "tipo": "booleano",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "ndre_utilizable",
+    "grupo": "OPTICO",
+    "posicion_referencia": 24,
+    "tipo": "booleano",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "hallazgo_agis",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 25,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_agis",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 26,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "que_revisar",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 27,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_alternativas",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 28,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fundamento_interpretacion",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 29,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "limitaciones",
+    "grupo": "INTERPRETACION",
+    "posicion_referencia": 30,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "ndmi",
+    "grupo": "OPTICO",
+    "posicion_referencia": 31,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "ndre",
+    "grupo": "OPTICO",
+    "posicion_referencia": 32,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "ndre_anterior",
+    "grupo": "OPTICO",
+    "posicion_referencia": 33,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "ndmi_anterior",
+    "grupo": "OPTICO",
+    "posicion_referencia": 34,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "delta_ndre",
+    "grupo": "OPTICO",
+    "posicion_referencia": 35,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "delta_ndmi",
+    "grupo": "OPTICO",
+    "posicion_referencia": 36,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fecha_referencia_inicio_NDRE",
+    "grupo": "OPTICO",
+    "posicion_referencia": 37,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fecha_referencia_fin_NDRE",
+    "grupo": "OPTICO",
+    "posicion_referencia": 38,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "observaciones_referencia_NDRE_temporal",
+    "grupo": "OPTICO",
+    "posicion_referencia": 39,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "estado_comparacion_NDRE",
+    "grupo": "OPTICO",
+    "posicion_referencia": 40,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "NO_DISPONIBLE",
+     "NO_UTILIZABLE_ACTUAL",
+     "DISPONIBLE_<N>D"
+    ],
+    "estados_abiertos": true,
+    "nota": "Patrón DISPONIBLE_<N>D con N = días de la ventana de referencia (ej. DISPONIBLE_21D). NO_UTILIZABLE_ACTUAL: el índice no tiene observación utilizable en la ventana (ndmi/ndre_utilizable=false).",
+    "anulable": true
+   },
+   {
+    "columna": "fecha_referencia_inicio_NDMI",
+    "grupo": "OPTICO",
+    "posicion_referencia": 41,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fecha_referencia_fin_NDMI",
+    "grupo": "OPTICO",
+    "posicion_referencia": 42,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "observaciones_referencia_NDMI_temporal",
+    "grupo": "OPTICO",
+    "posicion_referencia": 43,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "estado_comparacion_NDMI",
+    "grupo": "OPTICO",
+    "posicion_referencia": 44,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "NO_DISPONIBLE",
+     "NO_UTILIZABLE_ACTUAL",
+     "DISPONIBLE_<N>D"
+    ],
+    "estados_abiertos": true,
+    "nota": "Patrón DISPONIBLE_<N>D con N = días de la ventana de referencia (ej. DISPONIBLE_21D). NO_UTILIZABLE_ACTUAL: el índice no tiene observación utilizable en la ventana (ndmi/ndre_utilizable=false).",
+    "anulable": true
+   },
+   {
+    "columna": "senal_relativa_NDMI",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 45,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "BAJA_RELATIVA",
+     "NO_CONCLUYENTE"
+    ],
+    "estados_abiertos": true,
+    "nota": "NO_EVALUABLE existe solo dentro del motor y no se exporta; la falta de observación utilizable se lee en ndmi_utilizable.",
+    "anulable": true
+   },
+   {
+    "columna": "senal_relativa_NDRE",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 46,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "BAJA_RELATIVA",
+     "NO_CONCLUYENTE"
+    ],
+    "estados_abiertos": true,
+    "nota": "NO_EVALUABLE existe solo dentro del motor y no se exporta; la falta de observación utilizable se lee en ndre_utilizable.",
+    "anulable": true
+   },
+   {
+    "columna": "convergencia",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 47,
+    "tipo": "booleano",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "lineas_evidencia_utilizables",
+    "grupo": "OPTICO",
+    "posicion_referencia": 48,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "SAR_disponible",
+    "grupo": "SAR",
+    "posicion_referencia": 49,
+    "tipo": "booleano",
+    "ausente": [
+     ""
+    ],
+    "nota": "false implica columnas sar_* vacías.",
+    "anulable": true
+   },
+   {
+    "columna": "observaciones_referencia_NDMI",
+    "grupo": "OPTICO",
+    "posicion_referencia": 50,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "observaciones_referencia_NDRE",
+    "grupo": "OPTICO",
+    "posicion_referencia": 51,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "minimo_observaciones_referencia",
+    "grupo": "OPTICO",
+    "posicion_referencia": 52,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_estado",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 53,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "ESTIMADA",
+     "NO_DETERMINABLE"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_etapa",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 54,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_bbch",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 55,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "nota": "Texto o número (estimación) o NO_DETERMINABLE. Leer como texto.",
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_fuente",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 56,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "FECHA_SIEMBRA",
+     "FECHA_SIEMBRA + SERIE_SAR",
+     "SIN_FECHA_SIEMBRA",
+     "FECHA_SIEMBRA_POSTERIOR_AL_CORTE",
+     "CULTIVO_SIN_MODELO_FENOLOGICO",
+     "FENOLOGIA_ARBOLES_REQUIERE_REFERENCIA_U_OBSERVACION"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_tipo_bbch",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 57,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "ESTIMADO",
+     "NO_DETERMINABLE"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "fecha_siembra",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 58,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "nota": "SIN_DATOS cuando no se informó fecha (perennes o sin dato). Una fecha de siembra no implica que haya estimación fenológica.",
+    "anulable": true
+   },
+   {
+    "columna": "dias_desde_siembra",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 59,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "nota": "Vacío en perennes y sin fecha de siembra.",
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_descripcion",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 60,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_limitaciones",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 61,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_estado",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 62,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "SERIE_UTILIZABLE",
+     "SERIE_LIMITADA",
+     "SIN_DATOS"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_observaciones",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 63,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_observaciones_VH",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 64,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_orbita_referencia",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 65,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_sentido_referencia",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 66,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "ASCENDING",
+     "DESCENDING"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_plataforma_referencia",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 67,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_grupo_referencia",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 68,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "nota": "Formato órbita|sentido|plataforma.",
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_grupos_comparables",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 69,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_fecha_inicial",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 70,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_fecha_final",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 71,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_tendencia_VV",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 72,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_tendencia_VH",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 73,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "fenologia_radar_tendencia_VH_VV",
+    "grupo": "FENOLOGIA",
+    "posicion_referencia": 74,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_fecha_actual",
+    "grupo": "SAR",
+    "posicion_referencia": 75,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_fecha_anterior",
+    "grupo": "SAR",
+    "posicion_referencia": 76,
+    "tipo": "fecha",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_escena_actual",
+    "grupo": "SAR",
+    "posicion_referencia": 77,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_escena_anterior",
+    "grupo": "SAR",
+    "posicion_referencia": 78,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_orbita_relativa",
+    "grupo": "SAR",
+    "posicion_referencia": 79,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_sentido_orbita",
+    "grupo": "SAR",
+    "posicion_referencia": 80,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "ASCENDING",
+     "DESCENDING"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "sar_plataforma",
+    "grupo": "SAR",
+    "posicion_referencia": 81,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_VV_actual_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 82,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_VV_anterior_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 83,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_delta_VV_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 84,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_VH_actual_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 85,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "nota": "Puede faltar aunque VV exista; no inferir.",
+    "anulable": true
+   },
+   {
+    "columna": "sar_VH_anterior_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 86,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_delta_VH_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 87,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_VH_minus_VV_actual_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 88,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_VH_minus_VV_anterior_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 89,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_delta_VH_minus_VV_dB",
+    "grupo": "SAR",
+    "posicion_referencia": 90,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "sar_tipo_comparacion",
+    "grupo": "SAR",
+    "posicion_referencia": 91,
+    "tipo": "texto",
+    "ausente": [
+     "",
+     "SIN_DATOS"
+    ],
+    "estados_conocidos": [
+     "MISMA_ORBITA_SENTIDO_PLATAFORMA",
+     "SIN_ANTERIOR_COMPARABLE",
+     "SIN_DATOS"
+    ],
+    "estados_abiertos": true,
+    "nota": "Un valor distinto de MISMA_ORBITA_SENTIDO_PLATAFORMA implica que no hay delta SAR comparable.",
+    "anulable": true
+   },
+   {
+    "columna": "fecha_exportacion",
+    "grupo": "IDENTIDAD",
+    "posicion_referencia": 92,
+    "tipo": "fecha",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "regla_prioridad_version",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 93,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "anomalia_tendencia_NDMI",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 94,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "anomalia_tendencia_NDRE",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 95,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "mediana_delta_grupo_NDMI",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 96,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "mediana_delta_grupo_NDRE",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 97,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "umbral_anomalia_tendencia",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 98,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "referencia_temporal_estado",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 99,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "REFERENCIA_TEMPORAL_DISPONIBLE",
+     "REFERENCIA_TEMPORAL_INSUFICIENTE"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "estado_evidencia_optica",
+    "grupo": "OPTICO",
+    "posicion_referencia": 100,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "OPTICA_UTILIZABLE",
+     "SIN_EVIDENCIA_OPTICA_ESTA_VENTANA",
+     "SIN_EVIDENCIA_OPTICA_SUFICIENTE"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_autorizadas_evaluadas",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 101,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_en_validacion_pendientes_n",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 102,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "percentil_nivel_bajo_usado",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 103,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "umbral_caida_grupo_usado",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 104,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "parametros_prioridad_estado",
+    "grupo": "PRIORIDAD",
+    "posicion_referencia": 105,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "PROVISIONAL_POR_DEFECTO_SIN_CALIBRAR",
+     "PROVISIONAL_OBSERVADO_VALLE_MANZANO"
+    ],
+    "estados_abiertos": true,
+    "nota": "Origen del parámetro; ver sección 'parametros'. Ningún estado actual significa validado.",
+    "anulable": true
+   },
+   {
+    "columna": "posicion_percentil_NDMI",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 106,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "posicion_percentil_NDRE",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 107,
+    "tipo": "decimal",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "senal_informativa_nivel",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 108,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "NIVEL_BAJO_SIN_CAIDA_RELATIVA",
+     "NIVEL_BAJO_SIN_REFERENCIA_TEMPORAL_SUFICIENTE",
+     "SIN_SENAL_INFORMATIVA"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "senal_informativa_grupo",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 109,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "CAIDA_DE_LA_MEDIANA_DEL_GRUPO",
+     "SIN_CAIDA_DE_LA_MEDIANA_DEL_GRUPO",
+     "GRUPO_SIN_REFERENCIA_TEMPORAL"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "grupo_indices_en_caida",
+    "grupo": "SENALES_RELATIVAS",
+    "posicion_referencia": 110,
+    "tipo": "lista_pipe",
+    "ausente": [
+     ""
+    ],
+    "nota": "Vacío = ninguno; si hay, índices separados por | (NDMI, NDRE).",
+    "anulable": true
+   },
+   {
+    "columna": "n_px_nativos_20m_interior",
+    "grupo": "ESPACIAL",
+    "posicion_referencia": 111,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "minimo_px_nativos_espacial",
+    "grupo": "ESPACIAL",
+    "posicion_referencia": 112,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "parametro_espacial_estado",
+    "grupo": "ESPACIAL",
+    "posicion_referencia": 113,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "PROVISIONAL_SEGURIDAD_OPERATIVA_NO_VALIDADO"
+    ],
+    "estados_abiertos": true,
+    "nota": "Parámetro provisional no validado.",
+    "anulable": true
+   },
+   {
+    "columna": "estado_analisis_espacial",
+    "grupo": "ESPACIAL",
+    "posicion_referencia": 114,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "ANALISIS_ESPACIAL_LIMITADO_SIN_RESULTADO_COMERCIAL",
+     "ANALISIS_ESPACIAL_NO_REALIZADO",
+     "NO_EVALUABLE_ESPACIAL",
+     "SIN_EVIDENCIA_OPTICA_SUFICIENTE"
+    ],
+    "estados_abiertos": true,
+    "anulable": true
+   },
+   {
+    "columna": "motivo_analisis_espacial",
+    "grupo": "ESPACIAL",
+    "posicion_referencia": 115,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "nota_espacial",
+    "grupo": "ESPACIAL",
+    "posicion_referencia": 116,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "estado_V101",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 117,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "EVIDENCIA_CANDIDATA_UTILIZABLE",
+     "EVIDENCIA_CANDIDATA_NO_UTILIZABLE",
+     "SIN_EVIDENCIA_CANDIDATA",
+     "NO_REPRESENTADA"
+    ],
+    "estados_abiertos": true,
+    "nota": "Estado de evidencia candidata de la variable conceptual; no es un valor de la variable.",
+    "anulable": true
+   },
+   {
+    "columna": "estado_V102",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 118,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "EVIDENCIA_CANDIDATA_UTILIZABLE",
+     "EVIDENCIA_CANDIDATA_NO_UTILIZABLE",
+     "SIN_EVIDENCIA_CANDIDATA",
+     "NO_REPRESENTADA"
+    ],
+    "estados_abiertos": true,
+    "nota": "Estado de evidencia candidata de la variable conceptual; no es un valor de la variable.",
+    "anulable": true
+   },
+   {
+    "columna": "estado_V103",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 119,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "EVIDENCIA_CANDIDATA_UTILIZABLE",
+     "EVIDENCIA_CANDIDATA_NO_UTILIZABLE",
+     "SIN_EVIDENCIA_CANDIDATA",
+     "NO_REPRESENTADA"
+    ],
+    "estados_abiertos": true,
+    "nota": "Estado de evidencia candidata de la variable conceptual; no es un valor de la variable.",
+    "anulable": true
+   },
+   {
+    "columna": "estado_V104",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 120,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "EVIDENCIA_CANDIDATA_UTILIZABLE",
+     "EVIDENCIA_CANDIDATA_NO_UTILIZABLE",
+     "SIN_EVIDENCIA_CANDIDATA",
+     "NO_REPRESENTADA"
+    ],
+    "estados_abiertos": true,
+    "nota": "Estado de evidencia candidata de la variable conceptual; no es un valor de la variable.",
+    "anulable": true
+   },
+   {
+    "columna": "estado_V105",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 121,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "estados_conocidos": [
+     "EVIDENCIA_CANDIDATA_UTILIZABLE",
+     "EVIDENCIA_CANDIDATA_NO_UTILIZABLE",
+     "SIN_EVIDENCIA_CANDIDATA",
+     "NO_REPRESENTADA"
+    ],
+    "estados_abiertos": true,
+    "nota": "Estado de evidencia candidata de la variable conceptual; no es un valor de la variable.",
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_autorizadas_n",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 122,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_evaluables_n",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 123,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_no_evaluables_sin_contrato_n",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 124,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_contrato_disponible_n",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 125,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "hipotesis_contrato_valido_n",
+    "grupo": "VARIABLES_HIPOTESIS",
+    "posicion_referencia": 126,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "run_id",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 127,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "agis_build",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 128,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "engine_version",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 129,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "kb003_version",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 130,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "kb006_version",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 131,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "kb010_version",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 132,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "control_version",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 133,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "s2_escenas_actual_NDMI",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 134,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "s2_escenas_actual_NDRE",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 135,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "s2_escenas_anterior_NDMI",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 136,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "s2_escenas_anterior_NDRE",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 137,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "s2_metodo_observacion",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 138,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "grupo_ref_clave",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 139,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "grupo_ref_n_NDMI",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 140,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "grupo_ref_n_NDRE",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 141,
+    "tipo": "entero",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "grupo_ref_incluido_NDMI",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 142,
+    "tipo": "booleano",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   },
+   {
+    "columna": "grupo_ref_incluido_NDRE",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 143,
+    "tipo": "booleano",
+    "ausente": [
+     ""
+    ],
+    "anulable": true
+   }
+  ],
+  "grupos": {
+   "IDENTIDAD": "Lote, cliente, cultivo, ventana y fecha de la corrida",
+   "TRAZABILIDAD_CORRIDA": "Identidad y versiones de la corrida (clave de continuidad)",
+   "PRIORIDAD": "Prioridad de atención, su regla y los parámetros usados",
+   "SENALES_RELATIVAS": "Señales relativas e informativas (no alteran la prioridad)",
+   "INTERPRETACION": "Texto de interpretación (KB-010): hipótesis a verificar, no diagnóstico",
+   "FENOLOGIA": "Contexto fenológico y radar fenológico",
+   "SAR": "Observación y comparación radar Sentinel-1 por lote",
+   "ESPACIAL": "Medida de seguridad espacial (los focos NO son salida comercial)",
+   "VARIABLES_HIPOTESIS": "Estado de variables conceptuales V101–V105 y conteo de hipótesis",
+   "OPTICO": "Valores, cobertura y referencia temporal de NDMI/NDRE"
+  }
+ },
+ "consistencia_semantica": [
+  {
+   "id": "K1",
+   "regla": "SAR_disponible=false ⇒ columnas sar_* de valores vacías"
+  },
+  {
+   "id": "K2",
+   "regla": "sar_tipo_comparacion distinto de MISMA_ORBITA_SENTIDO_PLATAFORMA ⇒ sar_delta_*_dB vacíos"
+  },
+  {
+   "id": "K3",
+   "regla": "modalidad_monitoreo coincide con cobertura_optica_pct (>=80 óptico, >=10 mixto, <10 radar SAR) cuando el porcentaje es numérico"
+  },
+  {
+   "id": "K4",
+   "regla": "prioridad distinta de SEGUIMIENTO ⇒ ndmi_utilizable o ndre_utilizable verdadero"
+  },
+  {
+   "id": "K5",
+   "regla": "senal_relativa_NDMI = BAJA_RELATIVA ⇒ ndmi_utilizable verdadero (ídem NDRE)"
+  },
+  {
+   "id": "K6",
+   "regla": "estado_comparacion_NDMI = NO_UTILIZABLE_ACTUAL ⇔ ndmi_utilizable falso (ídem NDRE)"
+  }
+ ],
+ "consistencia_nota": "Las violaciones de consistencia se informan como ADVERTENCIA (hallazgo a revisar), no invalidan el archivo.",
+ "parametros": {
+  "regla": "Ningún parámetro del motor está VALIDADO. Un consumidor solo puede mostrar 'validado' si el estado empieza con VALIDADO_; ningún valor actual lo hace.",
+  "categorias": {
+   "VALIDADO": {
+    "estados": [],
+    "significado": "Validado científicamente y en campo. Reservado: hoy no existe ningún parámetro en esta categoría."
+   },
+   "PROVISIONAL_AJUSTADO_LOCALMENTE": {
+    "estados": [
+     "PROVISIONAL_OBSERVADO_VALLE_MANZANO"
+    ],
+    "significado": "Origen en observaciones de un cliente (cultivos C007 Manzano y C008 Peral). No extrapolable a otros establecimientos. Hoy sus valores numéricos coinciden con los del defecto; la etiqueta indica origen, no una calibración diferenciada."
+   },
+   "PROVISIONAL_POR_DEFECTO": {
+    "estados": [
+     "PROVISIONAL_POR_DEFECTO_SIN_CALIBRAR"
+    ],
+    "significado": "Valor por defecto sin calibración (C001–C006 y todo cultivo sin fila propia)."
+   },
+   "PROVISIONAL_SEGURIDAD_OPERATIVA": {
+    "estados": [
+     "PROVISIONAL_SEGURIDAD_OPERATIVA_NO_VALIDADO"
+    ],
+    "significado": "Criterio de seguridad espacial: evita presentar focos poco sustentados; no validado agronómicamente."
+   }
+  },
+  "columnas_exportadas": {
+   "percentil_nivel_bajo_usado": "parametros_prioridad_estado",
+   "umbral_anomalia_tendencia": "parametros_prioridad_estado",
+   "umbral_caida_grupo_usado": "parametros_prioridad_estado",
+   "minimo_px_nativos_espacial": "parametro_espacial_estado"
+  },
+  "constantes_del_motor_no_exportadas": [
+   {
+    "nombre": "RADAR_DELTA_UMBRAL_DB",
+    "valor": 0.5,
+    "estado": "PROVISIONAL (el código indica: pendiente de validación científica específica)"
+   },
+   {
+    "nombre": "COBERTURA_OPTICA_UMBRAL_OPTICO / _SAR / UMBRAL_COBERTURA_OPTICA_UTILIZABLE",
+    "valor": "80 / 10 / 10",
+    "estado": "PROVISIONAL operativo (sin validación específica)"
+   },
+   {
+    "nombre": "MIN_REF (mínimo de observaciones de referencia)",
+    "valor": 5,
+    "estado": "PROVISIONAL; se exporta como minimo_observaciones_referencia"
+   }
+  ],
+  "regla_de_presentacion": "Mostrar el estado del parámetro junto a la prioridad; para PROVISIONAL_AJUSTADO_LOCALMENTE y PROVISIONAL_POR_DEFECTO indicar que la prioridad es un orden relativo provisional."
+ },
+ "interno_no_exportado": {
+  "kb010": [
+   "id_interpretacion",
+   "evidencias_consideradas",
+   "evidencias_disponibles",
+   "evidencias_disponibles_no_utilizadas",
+   "prescripcion",
+   "ejecutable",
+   "decision_profesional_requerida",
+   "agis_no_prescribe",
+   "aplicabilidad",
+   "crop_id",
+   "crop_namespace",
+   "hypothesis_id",
+   "variable_principal",
+   "variables_candidatas"
+  ],
+  "motor": [
+   "estado interno NO_EVALUABLE de la señal relativa (se exporta como NO_CONCLUYENTE; la falta de observación se lee en ndmi_utilizable / ndre_utilizable)",
+   "resultados de hipótesis (evaluación, confianza, recomendación KB-007/008/009)",
+   "coherencia decisional (decisionChecks)",
+   "lista de errores comerciales",
+   "evidencias normalizadas",
+   "trazabilidad_global.*",
+   "contexto_senal",
+   "claves '__*' de la fila",
+   "histórico SAR por escena",
+   "valores de variables conceptuales V101–V105 (solo su estado se exporta)"
+  ],
+  "nota": "Streamlit no debe exigir, buscar ni reconstruir estos elementos. Su ausencia en cualquier archivo es lo normal."
+ },
+ "esquemas": {
+  "criterio": "Se clasifica por CONJUNTO DE NOMBRES de columna, no por cantidad ni posición. Los esquemas anteriores son archivos válidos del motor en una versión previa; no son archivos inválidos.",
+  "clases": {
+   "ESQUEMA_ACTUAL": {
+    "condicion": "contiene las 143 columnas declaradas y ninguna adicional",
+    "lectura": "completa",
+    "codigo_validador": 0
+   },
+   "ESQUEMA_POSTERIOR_O_EXTENDIDO": {
+    "condicion": "contiene las 143 columnas declaradas y además columnas no declaradas",
+    "lectura": "completa; columnas extra ignoradas con advertencia",
+    "codigo_validador": 0
+   },
+   "ESQUEMA_ANTERIOR_RECONOCIDO": {
+    "condicion": "su conjunto de nombres coincide exactamente con una familia de 'familias_conocidas' distinta de la actual",
+    "lectura": "parcial: se muestran solo las capacidades cuyas columnas existen; lo demás se presenta como no disponible",
+    "codigo_validador": 3
+   },
+   "ESQUEMA_DEGRADADO_NO_RECONOCIDO": {
+    "condicion": "contiene el núcleo de lectura y subconjunto de las columnas declaradas, pero no coincide con ninguna familia conocida",
+    "lectura": "parcial con advertencia; informar al administrador",
+    "codigo_validador": 3
+   },
+   "ARCHIVO_INVALIDO": {
+    "condicion": "no decodifica como CSV, sin encabezado, encabezado con columnas repetidas, filas con distinta cantidad de campos, sin filas, falta algún campo del núcleo de lectura, id_unico vacío o repetido, o valores que violan el tipo declarado",
+    "lectura": "no se lee",
+    "codigo_validador": "2 (estructura) / 1 (valores)"
+   }
+  },
+  "familias_conocidas": [
+   {
+    "id": "E86",
+    "n_columnas": 86,
+    "columnas_ausentes_respecto_del_actual": [
+     "agis_build",
+     "anomalia_tendencia_NDMI",
+     "anomalia_tendencia_NDRE",
+     "cobertura_NDMI_previa_pct",
+     "cobertura_NDRE_previa_pct",
+     "cobertura_optica_estado",
+     "control_version",
+     "engine_version",
+     "estado_V101",
+     "estado_V102",
+     "estado_V103",
+     "estado_V104",
+     "estado_V105",
+     "estado_analisis_espacial",
+     "estado_cobertura_previa",
+     "estado_evidencia_optica",
+     "grupo_indices_en_caida",
+     "grupo_ref_clave",
+     "grupo_ref_incluido_NDMI",
+     "grupo_ref_incluido_NDRE",
+     "grupo_ref_n_NDMI",
+     "grupo_ref_n_NDRE",
+     "hipotesis_autorizadas_evaluadas",
+     "hipotesis_autorizadas_n",
+     "hipotesis_contrato_disponible_n",
+     "hipotesis_contrato_valido_n",
+     "hipotesis_en_validacion_pendientes_n",
+     "hipotesis_evaluables_n",
+     "hipotesis_no_evaluables_sin_contrato_n",
+     "kb003_version",
+     "kb006_version",
+     "kb010_version",
+     "mediana_delta_grupo_NDMI",
+     "mediana_delta_grupo_NDRE",
+     "minimo_px_nativos_espacial",
+     "motivo_analisis_espacial",
+     "n_px_nativos_20m_interior",
+     "nota_espacial",
+     "parametro_espacial_estado",
+     "parametros_prioridad_estado",
+     "percentil_nivel_bajo_usado",
+     "posicion_percentil_NDMI",
+     "posicion_percentil_NDRE",
+     "prioridad_regla",
+     "prioridad_tipo",
+     "referencia_temporal_estado",
+     "regla_prioridad_version",
+     "run_id",
+     "s2_escenas_actual_NDMI",
+     "s2_escenas_actual_NDRE",
+     "s2_escenas_anterior_NDMI",
+     "s2_escenas_anterior_NDRE",
+     "s2_metodo_observacion",
+     "senal_informativa_grupo",
+     "senal_informativa_nivel",
+     "umbral_anomalia_tendencia",
+     "umbral_caida_grupo_usado"
+    ],
+    "tiene_run_id": false
+   },
+   {
+    "id": "E102",
+    "n_columnas": 102,
+    "columnas_ausentes_respecto_del_actual": [
+     "agis_build",
+     "control_version",
+     "engine_version",
+     "estado_V101",
+     "estado_V102",
+     "estado_V103",
+     "estado_V104",
+     "estado_V105",
+     "estado_analisis_espacial",
+     "grupo_indices_en_caida",
+     "grupo_ref_clave",
+     "grupo_ref_incluido_NDMI",
+     "grupo_ref_incluido_NDRE",
+     "grupo_ref_n_NDMI",
+     "grupo_ref_n_NDRE",
+     "hipotesis_autorizadas_n",
+     "hipotesis_contrato_disponible_n",
+     "hipotesis_contrato_valido_n",
+     "hipotesis_evaluables_n",
+     "hipotesis_no_evaluables_sin_contrato_n",
+     "kb003_version",
+     "kb006_version",
+     "kb010_version",
+     "minimo_px_nativos_espacial",
+     "motivo_analisis_espacial",
+     "n_px_nativos_20m_interior",
+     "nota_espacial",
+     "parametro_espacial_estado",
+     "parametros_prioridad_estado",
+     "percentil_nivel_bajo_usado",
+     "posicion_percentil_NDMI",
+     "posicion_percentil_NDRE",
+     "run_id",
+     "s2_escenas_actual_NDMI",
+     "s2_escenas_actual_NDRE",
+     "s2_escenas_anterior_NDMI",
+     "s2_escenas_anterior_NDRE",
+     "s2_metodo_observacion",
+     "senal_informativa_grupo",
+     "senal_informativa_nivel",
+     "umbral_caida_grupo_usado"
+    ],
+    "tiene_run_id": false
+   },
+   {
+    "id": "E110",
+    "n_columnas": 110,
+    "columnas_ausentes_respecto_del_actual": [
+     "agis_build",
+     "control_version",
+     "engine_version",
+     "estado_V101",
+     "estado_V102",
+     "estado_V103",
+     "estado_V104",
+     "estado_V105",
+     "estado_analisis_espacial",
+     "grupo_ref_clave",
+     "grupo_ref_incluido_NDMI",
+     "grupo_ref_incluido_NDRE",
+     "grupo_ref_n_NDMI",
+     "grupo_ref_n_NDRE",
+     "hipotesis_autorizadas_n",
+     "hipotesis_contrato_disponible_n",
+     "hipotesis_contrato_valido_n",
+     "hipotesis_evaluables_n",
+     "hipotesis_no_evaluables_sin_contrato_n",
+     "kb003_version",
+     "kb006_version",
+     "kb010_version",
+     "minimo_px_nativos_espacial",
+     "motivo_analisis_espacial",
+     "n_px_nativos_20m_interior",
+     "nota_espacial",
+     "parametro_espacial_estado",
+     "run_id",
+     "s2_escenas_actual_NDMI",
+     "s2_escenas_actual_NDRE",
+     "s2_escenas_anterior_NDMI",
+     "s2_escenas_anterior_NDRE",
+     "s2_metodo_observacion"
+    ],
+    "tiene_run_id": false
+   },
+   {
+    "id": "E116",
+    "n_columnas": 116,
+    "columnas_ausentes_respecto_del_actual": [
+     "agis_build",
+     "control_version",
+     "engine_version",
+     "estado_V101",
+     "estado_V102",
+     "estado_V103",
+     "estado_V104",
+     "estado_V105",
+     "grupo_ref_clave",
+     "grupo_ref_incluido_NDMI",
+     "grupo_ref_incluido_NDRE",
+     "grupo_ref_n_NDMI",
+     "grupo_ref_n_NDRE",
+     "hipotesis_autorizadas_n",
+     "hipotesis_contrato_disponible_n",
+     "hipotesis_contrato_valido_n",
+     "hipotesis_evaluables_n",
+     "hipotesis_no_evaluables_sin_contrato_n",
+     "kb003_version",
+     "kb006_version",
+     "kb010_version",
+     "run_id",
+     "s2_escenas_actual_NDMI",
+     "s2_escenas_actual_NDRE",
+     "s2_escenas_anterior_NDMI",
+     "s2_escenas_anterior_NDRE",
+     "s2_metodo_observacion"
+    ],
+    "tiene_run_id": false
+   },
+   {
+    "id": "E126",
+    "n_columnas": 126,
+    "columnas_ausentes_respecto_del_actual": [
+     "agis_build",
+     "control_version",
+     "engine_version",
+     "grupo_ref_clave",
+     "grupo_ref_incluido_NDMI",
+     "grupo_ref_incluido_NDRE",
+     "grupo_ref_n_NDMI",
+     "grupo_ref_n_NDRE",
+     "kb003_version",
+     "kb006_version",
+     "kb010_version",
+     "run_id",
+     "s2_escenas_actual_NDMI",
+     "s2_escenas_actual_NDRE",
+     "s2_escenas_anterior_NDMI",
+     "s2_escenas_anterior_NDRE",
+     "s2_metodo_observacion"
+    ],
+    "tiene_run_id": false
+   },
+   {
+    "id": "E143",
+    "n_columnas": 143,
+    "columnas_ausentes_respecto_del_actual": [],
+    "tiene_run_id": true
+   }
+  ],
+  "continuidad_temporal": "Solo se usa continuidad si el archivo es ESQUEMA_ACTUAL o POSTERIOR y trae run_id y agis_build; un esquema anterior se muestra pero no entra en comparaciones (ver historial legado).",
+  "capacidades": {
+   "PRIORIDAD_E_INTERPRETACION": [
+    "prioridad",
+    "tipo_interpretacion",
+    "nivel_interpretacion",
+    "hallazgo_agis"
+   ],
+   "OPTICO_NDMI_NDRE": [
+    "ndmi",
+    "ndre",
+    "ndmi_utilizable",
+    "ndre_utilizable"
+   ],
+   "SAR_TRIMETRICO": [
+    "sar_VV_actual_dB",
+    "sar_VH_actual_dB",
+    "sar_VH_minus_VV_actual_dB"
+   ],
+   "MODALIDAD_Y_COBERTURA": [
+    "modalidad_monitoreo",
+    "cobertura_optica_pct"
+   ],
+   "SEGURIDAD_ESPACIAL": [
+    "estado_analisis_espacial",
+    "n_px_nativos_20m_interior"
+   ],
+   "TRAZABILIDAD_Y_CONTINUIDAD": [
+    "run_id",
+    "agis_build",
+    "kb010_version"
+   ],
+   "PARAMETROS_PRIORIDAD": [
+    "parametros_prioridad_estado",
+    "percentil_nivel_bajo_usado"
+   ]
+  }
+ }
+}
