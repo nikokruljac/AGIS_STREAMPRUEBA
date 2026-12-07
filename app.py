@@ -5,7 +5,7 @@ from datetime import datetime
 
 from modules.readers import read_csv, read_geojson, read_raster
 from modules.validation import (
-    validate_csv, validate_geojson_ids, validate_raster_contract, validate_execution, summary
+    validate_csv, contract_warnings, validate_geojson_ids, validate_raster_contract, validate_execution, summary
 )
 from modules.pdf_generator import build_pdf
 
@@ -74,6 +74,9 @@ try:
                 st.error(error)
             st.stop()
 
+        for warning in contract_warnings(df):
+            st.warning(warning)
+
         gdf = read_geojson(geo_file)
         raster = read_raster(tif_file)
 
@@ -132,7 +135,8 @@ try:
         c for c in [
             "id_unico", "lote", "cultivo", "prioridad",
             "ndre", "ndmi", "convergencia", "fundamento_prioridad",
-            "estado_analisis_espacial", "nota_espacial",
+            "hallazgo_agis", "hipotesis_agis", "fundamento_interpretacion",
+            "cobertura_optica_pct", "estado_analisis_espacial", "nota_espacial",
             "sar_VV_actual_dB", "sar_delta_VV_dB",
             "sar_VH_actual_dB", "sar_delta_VH_dB",
             "sar_VH_minus_VV_actual_dB", "sar_delta_VH_minus_VV_dB"
