@@ -471,6 +471,19 @@ def raster_map(
                   origin="upper", vmin=vmin, vmax=vmax, alpha=0.68)
         if sector_plot is not None and not sector_plot.empty:
             sector_plot.boundary.plot(ax=ax, color="white", linewidth=0.85, alpha=0.98)
+        # Expand geographic extent to fill the panel without distorting coordinates.
+        fig.canvas.draw()
+        box = ax.get_position(original=True)
+        target = box.width * fig.get_figwidth() / (box.height * fig.get_figheight())
+        x0,x1 = ax.get_xlim(); y0,y1 = ax.get_ylim()
+        w,h = x1-x0,y1-y0
+        aspect = ax.get_aspect()
+        aspect = float(aspect) if isinstance(aspect,(int,float)) else 1.0
+        desired = target * aspect
+        if w/h < desired:
+            mid=(x0+x1)/2; ax.set_xlim(mid-h*desired/2,mid+h*desired/2)
+        else:
+            mid=(y0+y1)/2; ax.set_ylim(mid-w/desired/2,mid+w/desired/2)
         ax.set_axis_off()
         # Borde blanco fino: delimita cada panel sin separarlos visualmente.
         for spine in ax.spines.values():
