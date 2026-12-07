@@ -6,20 +6,22 @@ import numpy as np
 
 
 def read_csv(uploaded_file):
+    from .validation import CONTRACT
+    from .validar_contrato_lectura import validar_csv
     uploaded_file.seek(0)
-    try:
-        df = pd.read_csv(uploaded_file)
-    except UnicodeDecodeError:
-        uploaded_file.seek(0)
-        df = pd.read_csv(uploaded_file, encoding="latin-1")
-    finally:
-        uploaded_file.seek(0)
-
-    if df.empty:
-        raise ValueError("El CSV no contiene registros.")
-    if df.columns.duplicated().any():
-        duplicated = df.columns[df.columns.duplicated()].tolist()
-        raise ValueError("El CSV contiene columnas duplicadas: " + ", ".join(duplicated))
+    raw = uploaded_file.read()
+    uploaded_file.seek(0)
+    report, code = validar_csv(CONTRACT, contenido=raw)
+    if code in (1, 2):
+        raise ValueError("Contrato AGIS: " + "; ".join(report["errores"][:12]))
+    df = pd.read_csv(io.BytesIO(raw), dtype=str, keep_default_na=False,
+                     encoding="utf-8-sig")
+    df = df.mask(df.eq(""), np.nan)
+    for spec in CONTRACT["exportado"]["csv_columnas"]:
+        name = spec["columna"]
+        if name in df and spec["tipo"] in ("decimal", "entero", "numero"):
+            df[name] = pd.to_numeric(df[name], errors="raise")
+    df.attrs["contrato_agis"] = report
     return df
 
 
