@@ -1,96 +1,40 @@
 import pandas as pd
 
-REQUIRED_COLUMNS = [
-    "id_unico", "lote", "establecimiento", "cultivo", "campania",
-    "periodo_inicio", "periodo_fin", "ultima_pasada_S2", "ultima_pasada_S1",
-    "prioridad", "fundamento_prioridad", "tipo_interpretacion",
-    "nivel_interpretacion", "hallazgo_agis", "hipotesis_agis", "que_revisar",
-    "hipotesis_alternativas", "fundamento_interpretacion", "limitaciones",
-    "ndmi", "ndre", "senal_relativa_NDMI", "senal_relativa_NDRE",
-    "convergencia", "lineas_evidencia_utilizables", "SAR_disponible",
-    "observaciones_referencia_NDMI", "observaciones_referencia_NDRE",
-    "minimo_observaciones_referencia", "fecha_exportacion"
-]
+import json
+from pathlib import Path
+from .validar_contrato_lectura import validar_csv as validar_contrato
+
+CONTRACT = json.loads(Path(__file__).with_name("contrato_lectura.json").read_text(encoding="utf-8"))
+REQUIRED_COLUMNS = [c["columna"] for c in CONTRACT["exportado"]["csv_columnas"]]
 VALID_PRIORITIES = {"PRIORIDAD ALTA", "PRIORIDAD MEDIA", "SEGUIMIENTO"}
 
 
 def _normalized_ids(values):
-    return values.astype(str).str.strip()
+    return values.astype(str)
 
 
 def validate_csv(df):
-    errors = []
-    missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+    # El lector acepta esquemas históricos; este generador comercial aún
+    # requiere el esquema completo para no inventar capacidades faltantes.
+    report = df.attrs.get("contrato_agis")
+    if report is None:
+        return ["El CSV debe pasar por el lector del contrato AGIS."]
+    missing = [c for c in REQUIRED_COLUMNS if c not in df]
     if missing:
-        errors.append("Faltan columnas del contrato AGIS: " + ", ".join(missing))
-        return errors
-    if df.empty:
-        errors.append("El CSV no contiene registros.")
-        return errors
-
-    ids = _normalized_ids(df["id_unico"])
-    if ids.isna().any() or ids.eq("").any() or ids.str.lower().eq("nan").any():
-        errors.append("Hay registros sin id_unico.")
-    if ids.duplicated().any():
-        examples = ids[ids.duplicated(keep=False)].unique()[:8].tolist()
-        errors.append("Hay id_unico duplicados: " + ", ".join(examples))
-
-    for field in ("lote", "establecimiento", "prioridad"):
-        vals = df[field].fillna("").astype(str).str.strip()
-        if vals.eq("").any():
-            errors.append(f"Hay registros sin el campo {field}.")
-
-    priorities = set(df["prioridad"].dropna().astype(str).str.strip().unique())
-    unknown = sorted(priorities - VALID_PRIORITIES)
-    if unknown:
-        errors.append("Hay prioridades no reconocidas: " + ", ".join(unknown))
-
-    for field in ("periodo_inicio", "periodo_fin", "fecha_exportacion"):
-        parsed = pd.to_datetime(df[field], errors="coerce")
-        invalid = df[field].notna() & parsed.isna()
-        if invalid.any():
-            errors.append(f"Hay fechas inválidas en {field}.")
+        return ["CSV legible pero no habilitado para este PDF: faltan " + ", ".join(missing)]
+    return list(report["errores"])
 
 
-    sar_mask = df["SAR_disponible"].astype(str).str.strip().str.lower().isin(
-        ["true", "1", "sí", "si", "yes"]
-    )
-    sar_fields = [
-        "sar_VV_actual_dB", "sar_VV_anterior_dB", "sar_delta_VV_dB",
-        "sar_VH_actual_dB", "sar_VH_anterior_dB", "sar_delta_VH_dB",
-        "sar_VH_minus_VV_actual_dB", "sar_VH_minus_VV_anterior_dB",
-        "sar_delta_VH_minus_VV_dB",
-    ]
-    if sar_mask.any():
-        missing_sar = [field for field in sar_fields if field not in df.columns]
-        if missing_sar:
-            errors.append(
-                "El CSV declara evidencia SAR, pero faltan columnas del contrato trivariado: "
-                + ", ".join(missing_sar)
-            )
-        else:
-            for field in sar_fields:
-                raw = df.loc[sar_mask, field]
-                if (raw.notna() & pd.to_numeric(raw, errors="coerce").isna()).any():
-                    errors.append(f"Valor SAR no numérico en {field}.")
-    spatial = {"NO_EVALUABLE_ESPACIAL", "SIN_EVIDENCIA_OPTICA_SUFICIENTE", "ANALISIS_ESPACIAL_NO_REALIZADO", "ANALISIS_ESPACIAL_LIMITADO_SIN_RESULTADO_COMERCIAL"}
-    required_r4 = ["estado_analisis_espacial", "nota_espacial", "anomalia_tendencia_NDMI", "anomalia_tendencia_NDRE", "referencia_temporal_estado", "ndmi_utilizable", "ndre_utilizable"]
-    missing_r4 = [k for k in required_r4 if k not in df]
-    if missing_r4:
-        errors.append("Faltan campos R4: " + ", ".join(missing_r4))
-    else:
-        if not df["estado_analisis_espacial"].isin(spatial).all():
-            errors.append("Estado espacial R4 ausente o desconocido.")
-        if df["nota_espacial"].fillna("").astype(str).str.strip().eq("").any():
-            errors.append("Falta nota espacial R4.")
-
-    return errors
+def contract_warnings(df):
+    return df.attrs.get("contrato_agis", {}).get("advertencias", [])
 
 
 def validate_geojson_ids(df, gdf):
     errors = []
     if "tipo_geometria" not in gdf or not gdf["tipo_geometria"].eq("LOTE").all():
         errors.append("GeoJSON comercial: solo se admiten geometrías LOTE.")
+    if not gdf.geometry.geom_type.isin(["Polygon", "MultiPolygon"]).all():
+        errors.append("GeoJSON comercial: solo polígonos.")
     if _normalized_ids(gdf["id_unico"]).duplicated().any():
         errors.append("GeoJSON con identificadores duplicados.")
     csv_ids = set(_normalized_ids(df["id_unico"]))
