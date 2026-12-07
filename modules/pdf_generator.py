@@ -469,7 +469,7 @@ def _interpretation_sections(row, radar_only=False):
         ("Hallazgo AGIS", short),
         ("Hipótesis", _field(row, "hipotesis_agis") + candidate),
         ("Qué revisar", _field(row, "que_revisar")),
-        ("Alcance", unique(_field(row, "hipotesis_alternativas"), _field(row, "limitaciones"), _field(row, "nota_espacial"))),
+        ("Alcance", unique(_field(row, "hipotesis_alternativas"), _field(row, "limitaciones").replace("La interpretación depende de la calidad, comparabilidad, escala espacial y contexto temporal de las evidencias disponibles.", ""), _field(row, "nota_espacial").replace("Su resultado, sea cual fuere, no se interpreta como homogeneidad ni como anomalía y no modifica la prioridad.", ""))),
     ]
 
 
@@ -813,7 +813,8 @@ def _map_image(source, width, height):
     out = BytesIO()
     bg.save(out, format="JPEG", quality=90, subsampling=0, optimize=True)
     out.seek(0)
-    return Image(out, width=width, height=height)
+    scale = min(width / bg.width, height / bg.height)
+    return Image(out, width=bg.width * scale, height=bg.height * scale)
 
 
 def build_pdf(df, gdf, raster, logo_bytes):
@@ -833,7 +834,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
         bottomMargin=15 * mm
     )
     # Identificador verificable del generador realmente ejecutado.
-    doc.title = "AGIS Informe de Monitoreo — Generador R10-C"
+    doc.title = "AGIS Informe de Monitoreo — Generador R10-C.2"
     doc.author = "AGIS"
     doc.subject = "Presentación del contrato AGIS 1.1.2"
 
@@ -1261,7 +1262,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
 
     story.append(
         Paragraph(
-            "AGIS organiza la evidencia disponible para señalar qué merece atención y por qué. La evaluación agronómica final corresponde al profesional.",
+            "AGIS organiza la evidencia disponible para señalar qué merece atención y por qué. La evaluación agronómica final corresponde al profesional. La interpretación depende de la calidad, comparabilidad, escala espacial y contexto temporal de las evidencias disponibles. El resultado espacial no implica homogeneidad ni anomalía y no modifica la prioridad.",
             body
         )
     )
@@ -1497,7 +1498,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
             story.append(Spacer(1, 3 * mm))
             story.append(
                 Paragraph(
-                     "En cada indicador se muestra el valor actual, el promedio del período de referencia y su diferencia. NDMI y NDRE se comparan por separado; un aumento o una disminución no constituyen por sí solos una mejora, un deterioro ni un diagnóstico agronómico. Los lotes con prioridad alta o media se desarrollan en las fichas de alerta.",
+                     "En cada indicador se muestra el valor actual, el valor del período de referencia y su diferencia. NDMI y NDRE se comparan por separado; un aumento o una disminución no constituyen por sí solos una mejora, un deterioro ni un diagnóstico agronómico. Los lotes con prioridad alta o media se desarrollan en las fichas de alerta.",
                     state_note_style
                 )
             )
@@ -1805,7 +1806,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
 
         if map_img:
             story.append(
-                _map_image(map_img, width=100 * mm, height=(100 * 104 / 175) * mm)
+                _map_image(map_img, width=175 * mm, height=115 * mm)
             )
         else:
             story.append(
@@ -1830,8 +1831,8 @@ def build_pdf(df, gdf, raster, logo_bytes):
         rows = [[cell(t) for t in ("Lote / cultivo", "VV", "VH", "VH−VV", "Fechas y comparación", "Hallazgo SAR")]]
         for _, row in radar_df.iterrows():
             m = _sar_metrics(row)
-            vals = [" / ".join(m[k] for k in keys) for keys in [("vv_actual","vv_anterior","delta"),("vh_actual","vh_anterior","delta_vh"),("ratio_actual","ratio_anterior","delta_ratio")]]
-            rows.append([cell(_field(row,"establecimiento") + " · " + _field(row,"lote") + " / " + _field(row,"cultivo") + " / " + _field(row,"prioridad")), *[cell(v) for v in vals], cell(_field(row,"sar_fecha_actual") + " / " + _field(row,"sar_fecha_anterior") + " · " + m["comparison"]), cell(_radar_short(row))])
+            vals = [Paragraph("<b>" + escape(m[keys[0]]) + "</b><br/><font color='#666666'>Ant. " + escape(m[keys[1]]) + "</font><br/>Δ " + escape(m[keys[2]]), rs) for keys in [("vv_actual","vv_anterior","delta"),("vh_actual","vh_anterior","delta_vh"),("ratio_actual","ratio_anterior","delta_ratio")]]
+            rows.append([cell(_field(row,"establecimiento") + " · " + _field(row,"lote") + " / " + _field(row,"cultivo") + " / " + _field(row,"prioridad")), *vals, cell(_field(row,"sar_fecha_actual") + " / " + _field(row,"sar_fecha_anterior") + " · " + m["comparison"]), cell(_radar_short(row))])
         table = Table(rows, colWidths=[32*mm,23*mm,23*mm,23*mm,30*mm,44*mm], repeatRows=1)
         table.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"TOP"),("BACKGROUND",(0,0),(-1,0),colors.HexColor("#EAF3EE")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F4F6F4")]),("LINEBELOW",(0,0),(-1,-1),0.3,colors.lightgrey)]))
         story.append(table)
