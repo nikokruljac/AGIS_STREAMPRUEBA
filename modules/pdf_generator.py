@@ -26,7 +26,7 @@ from reportlab.platypus import (
     Image,
     Table,
     TableStyle,
-    PageBreak
+    PageBreak, KeepTogether
 )
 
 from .maps import (
@@ -446,30 +446,19 @@ def _consistency(row):
 
 
 def _interpretation_sections(row, radar_only=False):
-    radar = _sar_metrics(row)
-    coverage = _num(row.get("cobertura_optica_pct"))
-    evidence = ["Cobertura óptica: " + (f"{coverage:.1f}%" if coverage is not None else "no informada") + "."]
-    if not radar_only:
-        evidence.append("NDMI: " + _state_signal(row, "senal_relativa_NDMI", "ndmi") + "; NDRE: " + _state_signal(row, "senal_relativa_NDRE", "ndre") + ".")
-    if _is_true(row.get("SAR_disponible", False)):
-        for label, current, previous, delta in (("VV", "vv_actual", "vv_anterior", "delta"), ("VH", "vh_actual", "vh_anterior", "delta_vh"), ("VH−VV", "ratio_actual", "ratio_anterior", "delta_ratio")):
-            if radar[current] != "—":
-                line = f"{label}: {radar[current]} dB"
-                if radar[delta] != "—":
-                    line += f" (anterior {radar[previous]}; diferencia {radar[delta]} dB)"
-                evidence.append(line + ".")
-        evidence.append(radar["comparison"] + ".")
-    else:
-        evidence.append("SAR no disponible.")
-    scope = " ".join(dict.fromkeys(filter(None, [_field(row, "hipotesis_alternativas"), _field(row, "limitaciones"), _field(row, "nota_espacial", "Sin resultado espacial comercial informado.")])))
+    def unique(*texts):
+        parts = []
+        for text in texts:
+            for part in re.split(r"(?<=[.!?])\s+|\s*\|\s*", text):
+                part = part.strip()
+                if part and part not in parts:
+                    parts.append(part)
+        return " · ".join(parts)
     return [
-        ("Por qué esta prioridad", _field(row, "fundamento_prioridad", "Fundamento no informado.")),
-        ("Evidencias disponibles", " ".join(evidence)),
-        ("Hallazgo AGIS", _field(row, "hallazgo_agis", "Hallazgo no informado.")),
-        ("Hipótesis AGIS", _field(row, "hipotesis_agis", "Hipótesis no informada.")),
-        ("Fundamento interpretativo", _field(row, "fundamento_interpretacion", "Fundamento no informado.")),
-        ("Qué conviene verificar", _field(row, "que_revisar", "Sin verificación informada.")),
-        ("Alcance", scope),
+        ("Hallazgo y respaldo", unique(_field(row, "hallazgo_agis"), _field(row, "fundamento_prioridad"), _field(row, "fundamento_interpretacion"))),
+        ("Hipótesis", _field(row, "hipotesis_agis")),
+        ("Qué revisar", _field(row, "que_revisar")),
+        ("Alcance", unique(_field(row, "hipotesis_alternativas"), _field(row, "limitaciones"), _field(row, "nota_espacial"))),
     ]
 
 
@@ -497,7 +486,7 @@ def _interpretation_table(row, body, small, radar_only=False):
                     parent=small,
                     fontName=FONT_REGULAR,
                     fontSize=8.2,
-                    leading=10.5,
+                    leading=9.5,
                     textColor=colors.HexColor(CHARCOAL),
                 )
             )
@@ -513,8 +502,8 @@ def _interpretation_table(row, body, small, radar_only=False):
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 6),
         ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
     ]
     for r in range(len(rows)):
         style.extend([
@@ -796,6 +785,18 @@ def _sar_metrics(row):
     }
 
 
+def _map_image(source, width, height):
+    from PIL import Image as PILImage
+    im = PILImage.open(source).convert("RGBA")
+    bg = PILImage.new("RGB", im.size, "white")
+    bg.paste(im, mask=im.getchannel("A"))
+    bg.thumbnail((1800, 1800))
+    out = BytesIO()
+    bg.save(out, format="JPEG", quality=90, subsampling=0, optimize=True)
+    out.seek(0)
+    return Image(out, width=width, height=height)
+
+
 def build_pdf(df, gdf, raster, logo_bytes):
 
     if "tipo_geometria" not in gdf or not gdf["tipo_geometria"].eq("LOTE").all():
@@ -813,7 +814,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
         bottomMargin=15 * mm
     )
     # Identificador verificable del generador realmente ejecutado.
-    doc.title = "AGIS Informe de Monitoreo — Generador R10-B"
+    doc.title = "AGIS Informe de Monitoreo — Generador R10-C"
     doc.author = "AGIS"
     doc.subject = "Presentación del contrato AGIS 1.1.2"
 
@@ -1261,7 +1262,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
     )
 
     story.append(
-        Image(
+        _map_image(
             general_priority_map(gdf),
             width=175 * mm,
             height=132 * mm
@@ -1399,7 +1400,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
                     )
                 )
                 story.append(
-                    Image(
+                    _map_image(
                         ndre_img,
                         width=175 * mm,
                         height=108 * mm
@@ -1421,7 +1422,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
                     )
                 )
                 story.append(
-                    Image(
+                    _map_image(
                         ndmi_img,
                         width=175 * mm,
                         height=108 * mm
@@ -1525,21 +1526,6 @@ def build_pdf(df, gdf, raster, logo_bytes):
     # SECCIÓN DE FICHAS DE PRIORIDADES
     # ---------------------------------------------------------
 
-    if not priority_df.empty:
-        story.append(
-            Paragraph(
-                "3. Fichas de prioridades",
-                h2
-            )
-        )
-        story.append(
-            Paragraph(
-                "Lotes que requieren atención priorizada según la evidencia analizada por AGIS.",
-                body
-            )
-        )
-        story.append(Spacer(1, 5 * mm))
-
     def _priority_config(priority):
         """
         Presenta la prioridad que ya viene calculada por AGIS.
@@ -1591,6 +1577,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
         if idx > 0:
             story.append(PageBreak())
 
+        ficha_start = len(story)
         cfg = _priority_config(_fmt(row["prioridad"]))
         consistency_label, consistency_note = _consistency_text(
             row["convergencia"] if "convergencia" in row.index else "—"
@@ -1691,7 +1678,8 @@ def build_pdf(df, gdf, raster, logo_bytes):
             ("TOPPADDING", (0, 0), (-1, -1), 6),
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ]))
-        story.append(optical_banner)
+        coverage = _num(row.get("cobertura_optica_pct"))
+        story.append(Paragraph("Cobertura óptica: " + (f"{coverage:.1f}%" if coverage is not None else "no informada") + " · " + escape(mode), small))
         story.append(Spacer(1, 3 * mm))
 
         # -----------------------------------------------------
@@ -1739,6 +1727,8 @@ def build_pdf(df, gdf, raster, logo_bytes):
             ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ]))
         story.append(indicators)
+        sar = _sar_metrics(row)
+        story.append(Paragraph(escape("SAR (actual / anterior / diferencia, dB): " + "; ".join(label + ": " + " / ".join(sar[k] for k in keys) for label, keys in [("VV", ("vv_actual", "vv_anterior", "delta")), ("VH", ("vh_actual", "vh_anterior", "delta_vh")), ("VH−VV", ("ratio_actual", "ratio_anterior", "delta_ratio"))]) + ". " + sar["comparison"]), small))
         story.append(Spacer(1, 2 * mm))
 
         # -----------------------------------------------------
@@ -1790,7 +1780,7 @@ def build_pdf(df, gdf, raster, logo_bytes):
 
         if map_img:
             story.append(
-                Image(map_img, width=145 * mm, height=(145 * 104 / 175) * mm)
+                _map_image(map_img, width=100 * mm, height=(100 * 104 / 175) * mm)
             )
         else:
             story.append(
@@ -1803,255 +1793,23 @@ def build_pdf(df, gdf, raster, logo_bytes):
                 )
             )
 
-    # ---------------------------------------------------------
-    # LOTES SIN EVIDENCIA ÓPTICA — FICHAS RADAR
-    # ---------------------------------------------------------
+        story[ficha_start:] = [KeepTogether(story[ficha_start:])]
 
     if not radar_df.empty:
-        # En modo 100% SAR, el salto de página ya se produjo después del mapa general.
-        # Evitamos un segundo salto consecutivo que generaría una página vacía.
-        if not all_sar_mode:
+        if not priority_df.empty:
             story.append(PageBreak())
-        radar_section_number = "4" if not priority_df.empty else "3"
-        story.append(
-            Paragraph(
-                f"{radar_section_number}. Lotes con monitoreo por radar",
-                h2
-            )
-        )
-        story.append(
-            Paragraph(
-                "Estos lotes no contaron con evidencia óptica válida suficiente "
-                "durante el período. AGIS mantiene el seguimiento mediante radar "
-                "SAR y presenta la ficha desde esa fuente de evidencia.",
-                body
-            )
-        )
-        story.append(Spacer(1, 5 * mm))
-
-        for radar_idx, (_, row) in enumerate(radar_df.iterrows()):
-
-            if radar_idx > 0:
-                story.append(PageBreak())
-
-            cfg = _priority_config(
-                _fmt(row["prioridad"]) if "prioridad" in row.index else "SEGUIMIENTO"
-            )
-            sar_info = _sar_metrics(row)
-
-            title_text = (
-                f"<b>{_fmt(row['establecimiento'])} · "
-                f"{_fmt(row['lote'])}</b>"
-            )
-            crop_text = f"{_fmt(row['cultivo'])}"
-
-            title_cell = [
-                Paragraph(
-                    title_text,
-                    ParagraphStyle(
-                        "RadarFichaTitle",
-                        parent=body,
-                        fontName=FONT_BOLD,
-                        fontSize=17,
-                        leading=20,
-                        textColor=colors.HexColor(CHARCOAL),
-                        spaceAfter=2
-                    )
-                ),
-                Paragraph(
-                    crop_text,
-                    ParagraphStyle(
-                        "RadarFichaCrop",
-                        parent=body,
-                        fontName=FONT_REGULAR,
-                        fontSize=10.5,
-                        leading=13,
-                        textColor=colors.HexColor("#4A4F4C")
-                    )
-                )
-            ]
-
-            priority_cell = Paragraph(
-                f"<b>{cfg['label']}</b>",
-                ParagraphStyle(
-                    "RadarFichaPriority",
-                    parent=body,
-                    fontName=FONT_BOLD,
-                    fontSize=10.5,
-                    leading=13,
-                    alignment=TA_CENTER,
-                    textColor=colors.HexColor(cfg["text"])
-                )
-            )
-
-            header = Table(
-                [[title_cell, priority_cell]],
-                colWidths=[130 * mm, 45 * mm]
-            )
-            header.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#E3E5E4")),
-                ("BACKGROUND", (1, 0), (1, 0), colors.HexColor(cfg["main"])),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#B8BCBA")),
-                ("LEFTPADDING", (0, 0), (0, 0), 8),
-                ("RIGHTPADDING", (0, 0), (0, 0), 6),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ]))
-            story.append(header)
-            story.append(Spacer(1, 3 * mm))
-
-            radar_banner = Table([[
-                Paragraph(
-                    "<b>MONITOREO POR RADAR SAR</b><br/>"
-                    "<font size='8.2'>Óptica no disponible para este lote · "
-                    "seguimiento mediante evidencia radar</font>",
-                    ParagraphStyle(
-                        "RadarBanner",
-                        parent=body,
-                        fontName=FONT_BOLD,
-                        fontSize=10.5,
-                        leading=13,
-                        textColor=colors.white
-                    )
-                )
-            ]], colWidths=[175 * mm])
-
-            radar_banner.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#343836")),
-                ("BOX", (0, 0), (-1, -1), 0.7, colors.HexColor("#565B58")),
-                ("LEFTPADDING", (0, 0), (-1, -1), 8),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ]))
-            story.append(radar_banner)
-            story.append(Spacer(1, 4 * mm))
-
-            # Ficha SAR exclusiva: no presenta NDMI/NDRE como evidencia disponible.
-            info = _interpretation_table(row, body, small, radar_only=True)
-            story.append(info)
-            story.append(Spacer(1, 2.5 * mm))
-
-            radar_indicator_cells = []
-            for label, actual_key, previous_key, delta_key, delta_num_key in [
-                ("VV", "vv_actual", "vv_anterior", "delta", "delta_vv_num"),
-                ("VH", "vh_actual", "vh_anterior", "delta_vh", "delta_vh_num"),
-                ("VH−VV", "ratio_actual", "ratio_anterior", "delta_ratio", "delta_ratio_num"),
-            ]:
-                direction, direction_color, arrow = _sar_direction(sar_info[delta_num_key])
-                delta_value = sar_info[delta_key]
-                if delta_value != "—" and sar_info[delta_num_key] is not None and sar_info[delta_num_key] > 0:
-                    delta_value = "+" + delta_value
-                note = (
-                    f"Anterior: {sar_info[previous_key]} dB  "
-                    f"<font color='{direction_color}'><b>{arrow} {delta_value} dB</b></font>"
-                )
-                radar_indicator_cells.append(
-                    _stacked_metric_cell(label, f"{sar_info[actual_key]} dB", note,
-                                         value_size=14, title_size=8.5, note_size=7.1)
-                )
-
-            radar_indicators = Table(
-                [radar_indicator_cells],
-                colWidths=[58 * mm, 58 * mm, 59 * mm],
-                rowHeights=[25 * mm]
-            )
-            radar_indicators.setStyle(TableStyle([
-                ("BACKGROUND", (0, 0), (0, 0), colors.HexColor("#E8EAE9")),
-                ("BACKGROUND", (1, 0), (1, 0), colors.HexColor("#F0F1F0")),
-                ("BACKGROUND", (2, 0), (2, 0), colors.HexColor("#E6E8E7")),
-                ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#BFC4C1")),
-                ("INNERGRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#D9DCDA")),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 7),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-                ("TOPPADDING", (0, 0), (-1, -1), 6),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-            ]))
-            story.append(radar_indicators)
-            story.append(Spacer(1, 1.2 * mm))
-            story.append(Paragraph(
-                f"<font color='#2E7D4F'><b>↑ Aumentó</b></font>  ·  "
-                f"<font color='#C43D3D'><b>↓ Disminuyó</b></font>  ·  "
-                f"<font color='#777777'><b>→ Sin variación</b></font>  "
-                f"<font color='#777777'>| Las flechas indican dirección del cambio, no una condición favorable o desfavorable. "
-                f"Adquisición: {sar_info['s1_date']} · {sar_info['comparison']}</font>",
-                small
-            ))
-            story.append(Spacer(1, 2 * mm))
-
-            map_title = RoundedTable([[
-                Paragraph(
-                    "<b>Mapa SAR del lote</b>",
-                    ParagraphStyle(
-                        "RadarMapTitleFinal",
-                        parent=body,
-                        fontName=FONT_BOLD,
-                        fontSize=11,
-                        leading=13,
-                        textColor=colors.white
-                    )
-                ),
-                Paragraph(
-                    "La interpretación del período proviene de SAR",
-                    ParagraphStyle(
-                        "RadarMapLegendFinal",
-                        parent=small,
-                        fontName=FONT_REGULAR,
-                        fontSize=7.2,
-                        leading=9,
-                        alignment=TA_RIGHT,
-                        textColor=colors.white
-                    )
-                )
-            ]], colWidths=[80 * mm, 95 * mm], radius=7,
-            panel_fill=colors.HexColor(GREEN),
-            panel_stroke=colors.HexColor(GREEN))
-            map_title.setStyle(TableStyle([
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 7),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-                ("TOPPADDING", (0, 0), (-1, -1), 5),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-            ]))
-            story.append(map_title)
-
-            map_img = radar_record_map(
-                raster,
-                gdf,
-                row["id_unico"]
-            )
-
-            if map_img:
-                story.append(
-                    Image(map_img, width=132 * mm, height=(132 * 104 / 175) * mm)
-                )
-            else:
-                story.append(
-                    Paragraph(
-                        "No se pudo generar la visualización SAR para este lote.",
-                        ParagraphStyle(
-                            "RadarMapFallback", parent=small, fontSize=7.2, leading=9,
-                            textColor=colors.HexColor("#7A7F7C")
-                        )
-                    )
-                )
-
-            story.append(
-                Paragraph(
-                    "El mapa representa la retrodispersión VV en dB dentro del lote.",
-                    ParagraphStyle(
-                        "RadarMapNoteFinal",
-                        parent=small,
-                        fontName=FONT_REGULAR,
-                        fontSize=7.2,
-                        leading=9,
-                        textColor=colors.HexColor("#5A5F5C"),
-                        alignment=TA_LEFT
-                    )
-                )
-            )
+        story.append(Paragraph("Seguimiento por radar SAR", h2))
+        story.append(Paragraph("Sin evidencia óptica suficiente. Los cambios de radar no constituyen un diagnóstico. Valores en dB: actual / anterior / diferencia. — indica dato no disponible o no comparable.", body))
+        rs = ParagraphStyle("RadarCompact", parent=small, fontSize=7.5, leading=9)
+        def cell(t): return Paragraph(escape(str(t)), rs)
+        rows = [[cell(t) for t in ("Lote / cultivo", "VV", "VH", "VH−VV", "Fechas y comparación", "Hallazgo / revisión")]]
+        for _, row in radar_df.iterrows():
+            m = _sar_metrics(row)
+            vals = [" / ".join(m[k] for k in keys) for keys in [("vv_actual","vv_anterior","delta"),("vh_actual","vh_anterior","delta_vh"),("ratio_actual","ratio_anterior","delta_ratio")]]
+            rows.append([cell(_field(row,"establecimiento") + " · " + _field(row,"lote") + " / " + _field(row,"cultivo") + " / " + _field(row,"prioridad")), *[cell(v) for v in vals], cell(_field(row,"sar_fecha_actual") + " / " + _field(row,"sar_fecha_anterior") + " · " + m["comparison"]), cell(_field(row,"hallazgo_agis") + " · " + _field(row,"que_revisar"))])
+        table = Table(rows, colWidths=[32*mm,23*mm,23*mm,23*mm,30*mm,44*mm], repeatRows=1)
+        table.setStyle(TableStyle([("VALIGN",(0,0),(-1,-1),"TOP"),("BACKGROUND",(0,0),(-1,0),colors.HexColor("#EAF3EE")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F4F6F4")]),("LINEBELOW",(0,0),(-1,-1),0.3,colors.lightgrey)]))
+        story.append(table)
 
     # ---------------------------------------------------------
     # CONSTRUCCIÓN
@@ -2066,3 +1824,4 @@ def build_pdf(df, gdf, raster, logo_bytes):
     out.seek(0)
 
     return out
+
