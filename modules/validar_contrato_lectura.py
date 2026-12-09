@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validador de lectura AGIS (contrato 1.1.2). Clasifica el esquema y valida valores sin exigir campos internos ni inferir ausentes.
+"""Validador de lectura AGIS (contrato 1.1.0). Clasifica el esquema y valida valores sin exigir campos internos ni inferir ausentes.
 Uso: python3 -I validar_contrato_lectura.py <contrato.json> <archivo.csv> [<archivo.geojson>] [--json]
 Código de salida: 0 esquema actual/posterior válido | 3 esquema anterior o degradado LEGIBLE (no es error) | 1 valores inválidos | 2 archivo inválido (estructura)."""
 import csv, io, json, re, sys
