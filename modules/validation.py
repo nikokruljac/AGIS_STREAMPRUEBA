@@ -5,7 +5,8 @@ from pathlib import Path
 from .validar_contrato_lectura import validar_csv as validar_contrato
 
 CONTRACT = json.loads(Path(__file__).with_name("contrato_lectura.json").read_text(encoding="utf-8"))
-REQUIRED_COLUMNS = [c["columna"] for c in CONTRACT["exportado"]["csv_columnas"]]
+GRID_COLUMNS = {"sar_grilla_id", "sar_grilla_version", "sar_grilla_crs", "sar_grilla_transform"}
+REQUIRED_COLUMNS = [c["columna"] for c in CONTRACT["exportado"]["csv_columnas"] if c["columna"] not in GRID_COLUMNS]
 VALID_PRIORITIES = {"PRIORIDAD ALTA", "PRIORIDAD MEDIA", "SEGUIMIENTO"}
 
 
