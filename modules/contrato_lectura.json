@@ -1,8 +1,8 @@
 {
  "contrato": "AGIS_CONTRATO_LECTURA",
- "version_contrato": "1.1.2",
- "motor_de_referencia": "R9 (build V168_R9_0, equivalente funcional a R7.1, KB-010 2.3.0); misma estructura de 143 columnas que R5.2",
- "estado": "VIGENTE v1.1.2 (R9-E): neutralización de referencias a clientes en los textos; esquema idéntico al de 1.1.1; Streamlit sin modificar",
+ "version_contrato": "1.2.0",
+ "motor_de_referencia": "R9.1 / R6.3 (build V168_R9_1, KB-010 2.3.0); 143 columnas de R5.2 + 4 de identidad de la grilla SAR; calcula SAR sobre grilla UTM determinista",
+ "estado": "PROPUESTA v1.2.0 (R6.3, pendiente de aprobación): añade 4 columnas de identidad de la grilla SAR al final del CSV; las 143 anteriores no cambian de nombre, orden, tipo ni significado; Streamlit sin modificar",
  "cambios_respecto_de_1_0_0": [
   "Tipos, ausentes y estados DECLARADOS desde el motor, no tomados de lo observado en una corrida.",
   "Estados abiertos: un valor no catalogado se muestra como tal (advertencia), no invalida el archivo.",
@@ -10,7 +10,8 @@
   "Se quitó la exigencia implícita de campos internos y se prohíbe inferir valores ausentes.",
   "1.1.1 (tras la corrida real est_muestra2): estado NO_UTILIZABLE_ACTUAL en estado_comparacion_*; cadena vacía como ausente en propiedades anulables del GeoJSON; regla K6.",
   "Clasificación de esquemas: actual / posterior / anterior reconocido / degradado / inválido (un esquema anterior ya no es un error).",
-  "1.1.2 (R9-E, a pedido del director): se neutraliza el nombre del cliente en los textos del contrato; el esquema (columnas, orden, tipos, ausentes, estados, reglas) es idéntico al de 1.1.1 y se cubre con la misma suite de pruebas."
+  "1.1.2 (R9-E, a pedido del director): se neutraliza el nombre del cliente en los textos del contrato; el esquema (columnas, orden, tipos, ausentes, estados, reglas) es idéntico al de 1.1.1 y se cubre con la misma suite de pruebas.",
+  "1.2.0 (R6.3): se añaden al final sar_grilla_id, sar_grilla_version, sar_grilla_crs y sar_grilla_transform (identidad de la grilla SAR determinista). Las 143 columnas previas no cambian. Los archivos de 143 columnas (R5.2, R7.1, R9.0) pasan a la familia conocida E143 (ESQUEMA_ANTERIOR_RECONOCIDO). Regla R9: SAR comparable solo con la misma grilla."
  ],
  "reglas_de_lectura": [
   "R1. Leer por NOMBRE de columna, nunca por posición (posicion_referencia es informativa).",
@@ -20,7 +21,8 @@
   "R5. Los estados son abiertos salvo que se indique lo contrario: un valor nuevo no catalogado se muestra sin interpretarlo y se informa como advertencia.",
   "R6. Las columnas adicionales no declaradas se ignoran (advertencia); las columnas faltantes degradan capacidades, no invalidan el archivo si el núcleo está presente.",
   "R7. id_unico, establecimiento y cualquier identificador se leen como TEXTO.",
-  "R8. Los textos cambian de redacción entre versiones; la comparación temporal usa columnas numéricas y de trazabilidad."
+  "R8. Los textos cambian de redacción entre versiones; la comparación temporal usa columnas numéricas y de trazabilidad.",
+  "R9. (v1.2.0) Los valores SAR (sar_*_dB, fenologia_radar_tendencia_*) solo son comparables numéricamente entre archivos con el MISMO sar_grilla_id, sar_grilla_version y sar_grilla_crs. Un archivo sin esas columnas (143 columnas: R5.2, R7.1, R9.0) se calculó con la grilla dinámica de la primera escena de la ventana y no es comparable en SAR con uno de grilla determinista; sí lo siguen siendo los campos ópticos, de prioridad y de trazabilidad."
  ],
  "nucleo_de_lectura": [
   "id_unico",
@@ -1813,6 +1815,50 @@
      ""
     ],
     "anulable": true
+   },
+   {
+    "columna": "sar_grilla_id",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 144,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "nota": "Identidad de la grilla SAR determinista usada en la corrida (p. ej. AGIS_SAR_UTM_10M_ANCLA_0_0). Dos archivos solo tienen SAR comparable numéricamente si coinciden sar_grilla_id, sar_grilla_version y sar_grilla_crs.",
+    "anulable": true
+   },
+   {
+    "columna": "sar_grilla_version",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 145,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "nota": "Versión de la definición de la grilla (cambia si cambia el origen, la resolución o la regla de zona).",
+    "anulable": true
+   },
+   {
+    "columna": "sar_grilla_crs",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 146,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "nota": "CRS de la grilla (UTM de la zona del establecimiento, p. ej. EPSG:32719); no es global.",
+    "anulable": true
+   },
+   {
+    "columna": "sar_grilla_transform",
+    "grupo": "TRAZABILIDAD_CORRIDA",
+    "posicion_referencia": 147,
+    "tipo": "texto",
+    "ausente": [
+     ""
+    ],
+    "nota": "Transformación afín de la grilla: a,b,c,d,e,f (p. ej. 10,0,0,0,-10,0 = píxel de 10 m anclado al origen UTM).",
+    "anulable": true
    }
   ],
   "grupos": {
@@ -1941,12 +1987,12 @@
   "criterio": "Se clasifica por CONJUNTO DE NOMBRES de columna, no por cantidad ni posición. Los esquemas anteriores son archivos válidos del motor en una versión previa; no son archivos inválidos.",
   "clases": {
    "ESQUEMA_ACTUAL": {
-    "condicion": "contiene las 143 columnas declaradas y ninguna adicional",
+    "condicion": "contiene las 147 columnas declaradas y ninguna adicional",
     "lectura": "completa",
     "codigo_validador": 0
    },
    "ESQUEMA_POSTERIOR_O_EXTENDIDO": {
-    "condicion": "contiene las 143 columnas declaradas y además columnas no declaradas",
+    "condicion": "contiene las 147 columnas declaradas y además columnas no declaradas",
     "lectura": "completa; columnas extra ignoradas con advertencia",
     "codigo_validador": 0
    },
@@ -2027,7 +2073,11 @@
      "senal_informativa_grupo",
      "senal_informativa_nivel",
      "umbral_anomalia_tendencia",
-     "umbral_caida_grupo_usado"
+     "umbral_caida_grupo_usado",
+     "sar_grilla_id",
+     "sar_grilla_version",
+     "sar_grilla_crs",
+     "sar_grilla_transform"
     ],
     "tiene_run_id": false
    },
@@ -2075,7 +2125,11 @@
      "s2_metodo_observacion",
      "senal_informativa_grupo",
      "senal_informativa_nivel",
-     "umbral_caida_grupo_usado"
+     "umbral_caida_grupo_usado",
+     "sar_grilla_id",
+     "sar_grilla_version",
+     "sar_grilla_crs",
+     "sar_grilla_transform"
     ],
     "tiene_run_id": false
    },
@@ -2115,7 +2169,11 @@
      "s2_escenas_actual_NDRE",
      "s2_escenas_anterior_NDMI",
      "s2_escenas_anterior_NDRE",
-     "s2_metodo_observacion"
+     "s2_metodo_observacion",
+     "sar_grilla_id",
+     "sar_grilla_version",
+     "sar_grilla_crs",
+     "sar_grilla_transform"
     ],
     "tiene_run_id": false
    },
@@ -2149,7 +2207,11 @@
      "s2_escenas_actual_NDRE",
      "s2_escenas_anterior_NDMI",
      "s2_escenas_anterior_NDRE",
-     "s2_metodo_observacion"
+     "s2_metodo_observacion",
+     "sar_grilla_id",
+     "sar_grilla_version",
+     "sar_grilla_crs",
+     "sar_grilla_transform"
     ],
     "tiene_run_id": false
    },
@@ -2173,13 +2235,28 @@
      "s2_escenas_actual_NDRE",
      "s2_escenas_anterior_NDMI",
      "s2_escenas_anterior_NDRE",
-     "s2_metodo_observacion"
+     "s2_metodo_observacion",
+     "sar_grilla_id",
+     "sar_grilla_version",
+     "sar_grilla_crs",
+     "sar_grilla_transform"
     ],
     "tiene_run_id": false
    },
    {
     "id": "E143",
     "n_columnas": 143,
+    "columnas_ausentes_respecto_del_actual": [
+     "sar_grilla_id",
+     "sar_grilla_version",
+     "sar_grilla_crs",
+     "sar_grilla_transform"
+    ],
+    "tiene_run_id": true
+   },
+   {
+    "id": "E147",
+    "n_columnas": 147,
     "columnas_ausentes_respecto_del_actual": [],
     "tiene_run_id": true
    }
@@ -2219,6 +2296,12 @@
    "PARAMETROS_PRIORIDAD": [
     "parametros_prioridad_estado",
     "percentil_nivel_bajo_usado"
+   ],
+   "SAR_GRILLA_TRAZABLE": [
+    "sar_grilla_id",
+    "sar_grilla_version",
+    "sar_grilla_crs",
+    "sar_grilla_transform"
    ]
   }
  }
